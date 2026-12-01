@@ -9,11 +9,13 @@ describe('AccountHolderService', () => {
   const create = jest.fn();
   const remove = jest.fn();
   const findUnique = jest.fn();
+  const update = jest.fn();
 
   beforeEach(async () => {
     create.mockReset();
     remove.mockReset();
     findUnique.mockReset();
+    update.mockReset();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AccountHolderService,
@@ -25,6 +27,7 @@ describe('AccountHolderService', () => {
               delete: remove,
               findMany: jest.fn(),
               findUnique,
+              update,
             },
           },
         },
@@ -71,6 +74,37 @@ describe('AccountHolderService', () => {
       BadRequestException,
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('updates an account holder with a trimmed name', async () => {
+    const existingAccountHolder = { id: 'holder-id', name: 'Ada Lovelace' };
+    const updatedAccountHolder = { id: 'holder-id', name: 'Ada Byron' };
+    findUnique.mockResolvedValue(existingAccountHolder);
+    update.mockResolvedValue(updatedAccountHolder);
+
+    await expect(
+      service.update('holder-id', { name: '  Ada Byron  ' }),
+    ).resolves.toEqual(updatedAccountHolder);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'holder-id' },
+      data: { name: 'Ada Byron' },
+    });
+  });
+
+  it('rejects an empty updated name', async () => {
+    await expect(service.update('holder-id', { name: '  ' })).rejects.toThrow(
+      BadRequestException,
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('does not update a missing account holder', async () => {
+    findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.update('missing-id', { name: 'Ada Byron' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('propagates database errors to the global exception filter', async () => {

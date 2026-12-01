@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAccountHolderDto } from './dto/create-account-holder.dto';
+import { UpdateAccountHolderDto } from './dto/update-account-holder.dto';
 
 @Injectable()
 export class AccountHolderService {
@@ -27,13 +28,19 @@ export class AccountHolderService {
   }
 
   async create(createAccountHolderDto: CreateAccountHolderDto) {
-    const name = createAccountHolderDto?.name;
-    if (typeof name !== 'string' || name.trim().length === 0) {
-      throw new BadRequestException('Name must be a non-empty string');
-    }
-
+    const name = this.validateName(createAccountHolderDto?.name);
     return this.prisma.accountHolder.create({
-      data: { name: name.trim() },
+      data: { name },
+    });
+  }
+
+  async update(id: string, updateAccountHolderDto: UpdateAccountHolderDto) {
+    const name = this.validateName(updateAccountHolderDto?.name);
+    await this.findById(id);
+
+    return this.prisma.accountHolder.update({
+      where: { id },
+      data: { name },
     });
   }
 
@@ -41,5 +48,13 @@ export class AccountHolderService {
     return this.prisma.accountHolder.delete({
       where: { id },
     });
+  }
+
+  private validateName(name: unknown) {
+    if (typeof name !== 'string' || name.trim().length === 0) {
+      throw new BadRequestException('Name must be a non-empty string');
+    }
+
+    return name.trim();
   }
 }

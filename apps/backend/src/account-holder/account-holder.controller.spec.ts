@@ -7,17 +7,19 @@ describe('AccountHolderController', () => {
   const create = jest.fn();
   const remove = jest.fn();
   const findById = jest.fn();
+  const update = jest.fn();
 
   beforeEach(async () => {
     create.mockReset();
     remove.mockReset();
     findById.mockReset();
+    update.mockReset();
     const module: TestingModule = await Test.createTestingModule({
       controllers: [AccountHolderController],
       providers: [
         {
           provide: AccountHolderService,
-          useValue: { create, findAll: jest.fn(), findById, remove },
+          useValue: { create, findAll: jest.fn(), findById, remove, update },
         },
       ],
     }).compile();
@@ -56,5 +58,16 @@ describe('AccountHolderController', () => {
       accountHolder,
     );
     expect(remove).toHaveBeenCalledWith('holder-id');
+  });
+
+  it('delegates account holder updates to the service', async () => {
+    const dto = { name: 'Ada Byron' };
+    const accountHolder = { id: 'holder-id', name: dto.name };
+    update.mockResolvedValue(accountHolder);
+
+    await expect(controller.update('holder-id', dto)).resolves.toEqual(
+      accountHolder,
+    );
+    expect(update).toHaveBeenCalledWith('holder-id', dto);
   });
 });
