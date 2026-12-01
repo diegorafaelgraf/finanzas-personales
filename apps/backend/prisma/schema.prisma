@@ -34,14 +34,13 @@ model CurrencyType {
 model Currency {
   id                   String                  @id @default(uuid())
   currencyTypeId       String
-  code                 String
-  name                 String
-  symbol               String
+  code                 String                  @unique
+  name                 String                  @unique
+  symbol               String                  @unique
   currencyType         CurrencyType            @relation(fields: [currencyTypeId], references: [id])
   financialAccounts    FinancialAccount[]
   dollarCurrencyQuotes DollarCurrencyQuote[]
 
-  @@unique([currencyTypeId, code])
   @@map("currency")
 }
 
