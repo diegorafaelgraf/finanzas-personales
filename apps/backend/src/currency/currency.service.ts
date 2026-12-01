@@ -5,16 +5,39 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCurrencyDto } from './dto/create-currency.dto';
+import { UpdateCurrencyDto } from './dto/update-currency.dto';
 
 @Injectable()
 export class CurrencyService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    return this.prisma.currency.findMany({
-      include: { currencyType: true },
-      orderBy: { code: 'asc' },
-    });
+    const [currencies, financialAccounts] = await Promise.all([
+      this.prisma.currency.findMany({
+        include: { currencyType: true },
+        orderBy: { code: 'asc' },
+      }),
+      this.prisma.financialAccount.findMany({
+        select: {
+          currencyId: true,
+          _count: { select: { movements: true } },
+        },
+      }),
+    ]);
+
+    const movementCounts = new Map<string, number>();
+    for (const account of financialAccounts) {
+      movementCounts.set(
+        account.currencyId,
+        (movementCounts.get(account.currencyId) ?? 0) +
+          account._count.movements,
+      );
+    }
+
+    return currencies.map((currency) => ({
+      ...currency,
+      movementCount: movementCounts.get(currency.id) ?? 0,
+    }));
   }
 
   async findById(id: string) {
@@ -43,6 +66,38 @@ export class CurrencyService {
     }
 
     return this.prisma.currency.create({
+      data: { currencyTypeId, code, name, symbol },
+      include: { currencyType: true },
+    });
+  }
+
+  async update(id: string, dto: UpdateCurrencyDto) {
+    const currencyTypeId = this.requiredString(dto?.currencyTypeId);
+    const code = this.requiredString(dto?.code);
+    const name = this.requiredString(dto?.name);
+    const symbol = this.requiredString(dto?.symbol);
+
+    await this.findById(id);
+    const accounts = await this.prisma.financialAccount.findMany({
+      where: { currencyId: id },
+      select: { _count: { select: { movements: true } } },
+    });
+    if (accounts.some(({ _count }) => _count.movements > 0)) {
+      throw new BadRequestException(
+        'A financial asset with movements cannot be modified',
+      );
+    }
+
+    const currencyType = await this.prisma.currencyType.findUnique({
+      where: { id: currencyTypeId },
+      select: { id: true },
+    });
+    if (!currencyType) {
+      throw new NotFoundException('Currency type not found');
+    }
+
+    return this.prisma.currency.update({
+      where: { id },
       data: { currencyTypeId, code, name, symbol },
       include: { currencyType: true },
     });
