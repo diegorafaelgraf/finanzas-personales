@@ -9,6 +9,12 @@ import { FinancialAccountTypeModule } from './financial-account-type/financial-a
 import { CategoryModule } from './category/category.module';
 import { ExpenseModule } from './expense/expense.module';
 import { MovementModule } from './movement/movement.module';
+import { CurrencyTypeModule } from './currency-type/currency-type.module';
+import { CurrencyModule } from './currency/currency.module';
+import { FinancialAccountModule } from './financial-account/financial-account.module';
+import { BlueDollarRateModule } from './blue-dollar-rate/blue-dollar-rate.module';
+import { DollarCurrencyQuoteModule } from './dollar-currency-quote/dollar-currency-quote.module';
+import { MovementTypeModule } from './movement-type/movement-type.module';
 
 @Module({
   imports: [
@@ -18,6 +24,12 @@ import { MovementModule } from './movement/movement.module';
     CategoryModule,
     ExpenseModule,
     MovementModule,
+    CurrencyTypeModule,
+    CurrencyModule,
+    FinancialAccountModule,
+    BlueDollarRateModule,
+    DollarCurrencyQuoteModule,
+    MovementTypeModule,
   ],
   controllers: [AppController],
   providers: [
