@@ -1,5 +1,14 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { CreateFinancialAccountDto } from './dto/create-financial-account.dto';
+import { UpdateFinancialAccountDto } from './dto/update-financial-account.dto';
 import { FinancialAccountService } from './financial-account.service';
 
 @Controller('financial-account')
@@ -13,6 +22,16 @@ export class FinancialAccountController {
     return this.financialAccountService.findAll();
   }
 
+  @Get('balances')
+  getAllBalances() {
+    return this.financialAccountService.getAllBalances();
+  }
+
+  @Get(':id/balance')
+  getBalance(@Param('id') id: string) {
+    return this.financialAccountService.getBalance(id);
+  }
+
   @Get(':id')
   findById(@Param('id') id: string) {
     return this.financialAccountService.findById(id);
@@ -21,6 +40,11 @@ export class FinancialAccountController {
   @Post()
   add(@Body() dto: CreateFinancialAccountDto) {
     return this.financialAccountService.add(dto);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() dto: UpdateFinancialAccountDto) {
+    return this.financialAccountService.update(id, dto);
   }
 
   @Delete(':id')
