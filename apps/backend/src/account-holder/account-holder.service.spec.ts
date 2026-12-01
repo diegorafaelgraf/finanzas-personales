@@ -8,13 +8,17 @@ describe('AccountHolderService', () => {
   let service: AccountHolderService;
   const create = jest.fn();
   const remove = jest.fn();
+  const findMany = jest.fn();
   const findUnique = jest.fn();
+  const findFinancialAccounts = jest.fn();
   const update = jest.fn();
 
   beforeEach(async () => {
     create.mockReset();
     remove.mockReset();
+    findMany.mockReset();
     findUnique.mockReset();
+    findFinancialAccounts.mockReset();
     update.mockReset();
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -25,10 +29,11 @@ describe('AccountHolderService', () => {
             accountHolder: {
               create,
               delete: remove,
-              findMany: jest.fn(),
+              findMany,
               findUnique,
               update,
             },
+            financialAccount: { findMany: findFinancialAccounts },
           },
         },
       ],
@@ -39,6 +44,22 @@ describe('AccountHolderService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('returns account holders with their total movement counts', async () => {
+    findMany.mockResolvedValue([
+      { id: 'holder-id', name: 'Ada Lovelace' },
+      { id: 'empty-holder-id', name: 'Grace Hopper' },
+    ]);
+    findFinancialAccounts.mockResolvedValue([
+      { accountHolderId: 'holder-id', _count: { movements: 2 } },
+      { accountHolderId: 'holder-id', _count: { movements: 3 } },
+    ]);
+
+    await expect(service.findAll()).resolves.toEqual([
+      { id: 'holder-id', name: 'Ada Lovelace', movementCount: 5 },
+      { id: 'empty-holder-id', name: 'Grace Hopper', movementCount: 0 },
+    ]);
   });
 
   it('finds an account holder by id', async () => {

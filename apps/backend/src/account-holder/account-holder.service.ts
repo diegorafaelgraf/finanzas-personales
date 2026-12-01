@@ -12,7 +12,29 @@ export class AccountHolderService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    return this.prisma.accountHolder.findMany();
+    const [accountHolders, financialAccounts] = await Promise.all([
+      this.prisma.accountHolder.findMany(),
+      this.prisma.financialAccount.findMany({
+        select: {
+          accountHolderId: true,
+          _count: { select: { movements: true } },
+        },
+      }),
+    ]);
+
+    const movementCounts = new Map<string, number>();
+    for (const account of financialAccounts) {
+      movementCounts.set(
+        account.accountHolderId,
+        (movementCounts.get(account.accountHolderId) ?? 0) +
+          account._count.movements,
+      );
+    }
+
+    return accountHolders.map((accountHolder) => ({
+      ...accountHolder,
+      movementCount: movementCounts.get(accountHolder.id) ?? 0,
+    }));
   }
 
   async findById(id: string) {
