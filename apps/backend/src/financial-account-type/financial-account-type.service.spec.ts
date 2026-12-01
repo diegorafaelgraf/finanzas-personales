@@ -9,12 +9,14 @@ describe('FinancialAccountTypeService', () => {
   const findUnique = jest.fn();
   const create = jest.fn();
   const deleteRecord = jest.fn();
+  const update = jest.fn();
 
   beforeEach(async () => {
     findMany.mockReset();
     findUnique.mockReset();
     create.mockReset();
     deleteRecord.mockReset();
+    update.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       providers: [
@@ -27,6 +29,7 @@ describe('FinancialAccountTypeService', () => {
               findUnique,
               create,
               delete: deleteRecord,
+              update,
             },
           },
         },
@@ -79,6 +82,37 @@ describe('FinancialAccountTypeService', () => {
       BadRequestException,
     );
     expect(create).not.toHaveBeenCalled();
+  });
+
+  it('updates a financial account type with a trimmed name', async () => {
+    const existingType = { id: 'type-id', name: 'Cash' };
+    const updatedType = { id: 'type-id', name: 'Checking' };
+    findUnique.mockResolvedValue(existingType);
+    update.mockResolvedValue(updatedType);
+
+    await expect(
+      service.update('type-id', { name: '  Checking  ' }),
+    ).resolves.toEqual(updatedType);
+    expect(update).toHaveBeenCalledWith({
+      where: { id: 'type-id' },
+      data: { name: 'Checking' },
+    });
+  });
+
+  it('rejects an empty updated name', async () => {
+    await expect(
+      service.update('type-id', { name: '  ' }),
+    ).rejects.toThrow(BadRequestException);
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('does not update a missing financial account type', async () => {
+    findUnique.mockResolvedValue(null);
+
+    await expect(
+      service.update('missing-id', { name: 'Checking' }),
+    ).rejects.toThrow(NotFoundException);
+    expect(update).not.toHaveBeenCalled();
   });
 
   it('deletes a financial account type by id', async () => {

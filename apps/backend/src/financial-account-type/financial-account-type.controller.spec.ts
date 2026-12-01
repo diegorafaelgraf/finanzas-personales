@@ -8,19 +8,21 @@ describe('FinancialAccountTypeController', () => {
   const findById = jest.fn();
   const add = jest.fn();
   const deleteRecord = jest.fn();
+  const update = jest.fn();
 
   beforeEach(async () => {
     findAll.mockReset();
     findById.mockReset();
     add.mockReset();
     deleteRecord.mockReset();
+    update.mockReset();
 
     const module: TestingModule = await Test.createTestingModule({
       controllers: [FinancialAccountTypeController],
       providers: [
         {
           provide: FinancialAccountTypeService,
-          useValue: { findAll, findById, add, delete: deleteRecord },
+          useValue: { findAll, findById, add, delete: deleteRecord, update },
         },
       ],
     }).compile();
@@ -64,5 +66,16 @@ describe('FinancialAccountTypeController', () => {
       financialAccountType,
     );
     expect(deleteRecord).toHaveBeenCalledWith('type-id');
+  });
+
+  it('delegates update to the service', async () => {
+    const dto = { name: 'Checking' };
+    const financialAccountType = { id: 'type-id', name: dto.name };
+    update.mockResolvedValue(financialAccountType);
+
+    await expect(controller.update('type-id', dto)).resolves.toEqual(
+      financialAccountType,
+    );
+    expect(update).toHaveBeenCalledWith('type-id', dto);
   });
 });
