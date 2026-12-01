@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCategoryDto } from './dto/create-category.dto';
+import { UpdateCategoryDto } from './dto/update-category.dto';
 
 @Injectable()
 export class CategoryService {
@@ -29,13 +30,18 @@ export class CategoryService {
   }
 
   async add(createCategoryDto: CreateCategoryDto) {
-    const name = createCategoryDto?.name;
-    if (typeof name !== 'string' || name.trim().length === 0) {
-      throw new BadRequestException('Name must be a non-empty string');
-    }
-
     return this.prisma.category.create({
-      data: { name: name.trim() },
+      data: { name: this.requiredName(createCategoryDto?.name) },
+    });
+  }
+
+  async update(id: string, updateCategoryDto: UpdateCategoryDto) {
+    const name = this.requiredName(updateCategoryDto?.name);
+    await this.findById(id);
+
+    return this.prisma.category.update({
+      where: { id },
+      data: { name },
     });
   }
 
@@ -43,5 +49,13 @@ export class CategoryService {
     return this.prisma.category.delete({
       where: { id },
     });
+  }
+
+  private requiredName(value: unknown) {
+    if (typeof value !== 'string' || value.trim().length === 0) {
+      throw new BadRequestException('Name must be a non-empty string');
+    }
+
+    return value.trim();
   }
 }
