@@ -4,9 +4,20 @@ const createWindow = (): void => {
   const mainWindow = new BrowserWindow({
     width: 1400,
     height: 900,
+    show: false,
   });
 
-  mainWindow.loadURL('http://localhost:5173');
+  mainWindow.once('ready-to-show', () => {
+    mainWindow.show();
+    mainWindow.focus();
+    mainWindow.webContents.focus();
+  });
+
+  const devServerUrl =
+    process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173';
+  void mainWindow.loadURL(devServerUrl).catch((error: unknown) => {
+    console.error(`Failed to load renderer from ${devServerUrl}`, error);
+  });
 };
 
 app.whenReady().then(() => {

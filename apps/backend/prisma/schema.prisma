@@ -32,12 +32,12 @@ model CurrencyType {
 }
 
 model Currency {
-  id                   String                  @id @default(uuid())
+  id                   String                @id @default(uuid())
   currencyTypeId       String
-  code                 String                  @unique
-  name                 String                  @unique
-  symbol               String                  @unique
-  currencyType         CurrencyType            @relation(fields: [currencyTypeId], references: [id])
+  code                 String                @unique
+  name                 String                @unique
+  symbol               String                @unique
+  currencyType         CurrencyType          @relation(fields: [currencyTypeId], references: [id])
   financialAccounts    FinancialAccount[]
   dollarCurrencyQuotes DollarCurrencyQuote[]
 
@@ -45,16 +45,16 @@ model Currency {
 }
 
 model FinancialAccount {
-  id                     String              @id @default(uuid())
+  id                     String  @id @default(uuid())
   accountHolderId        String
   financialAccountTypeId String
   currencyId             String
-  isActive               Boolean             @default(true)
+  isActive               Boolean @default(true)
 
-  accountHolder         AccountHolder        @relation(fields: [accountHolderId], references: [id])
-  financialAccountType  FinancialAccountType @relation(fields: [financialAccountTypeId], references: [id])
-  currency              Currency             @relation(fields: [currencyId], references: [id])
-  movements             Movement[]
+  accountHolder        AccountHolder        @relation(fields: [accountHolderId], references: [id])
+  financialAccountType FinancialAccountType @relation(fields: [financialAccountTypeId], references: [id])
+  currency             Currency             @relation(fields: [currencyId], references: [id])
+  movements            Movement[]
 
   @@map("financial_account")
 }
@@ -77,12 +77,13 @@ model Category {
 }
 
 model Movement {
-  id                 String       @id @default(uuid())
+  id                 String   @id @default(uuid())
   financialAccountId String
   movementTypeId     String
   operationId        String?
   date               DateTime
   amount             Float
+  description        String?
 
   financialAccount FinancialAccount @relation(fields: [financialAccountId], references: [id])
   movementType     MovementType     @relation(fields: [movementTypeId], references: [id])
@@ -120,7 +121,7 @@ model DollarCurrencyQuote {
   date       DateTime
   usdValue   Float
 
-  currency   Currency @relation(fields: [currencyId], references: [id])
+  currency Currency @relation(fields: [currencyId], references: [id])
 
   @@unique([currencyId, date])
   @@map("dollar_currency_quote")

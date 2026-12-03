@@ -12,18 +12,26 @@ export class CurrencyService {
   constructor(private readonly prisma: PrismaService) {}
 
   async findAll() {
-    const [currencies, financialAccounts] = await Promise.all([
-      this.prisma.currency.findMany({
-        include: { currencyType: true },
-        orderBy: { code: 'asc' },
-      }),
-      this.prisma.financialAccount.findMany({
-        select: {
-          currencyId: true,
-          _count: { select: { movements: true } },
-        },
-      }),
-    ]);
+    const valuationDate = new Date();
+    const [currencies, financialAccounts, latestQuoteDates] = await Promise.all(
+      [
+        this.prisma.currency.findMany({
+          include: { currencyType: true },
+          orderBy: { code: 'asc' },
+        }),
+        this.prisma.financialAccount.findMany({
+          select: {
+            currencyId: true,
+            _count: { select: { movements: true } },
+          },
+        }),
+        this.prisma.dollarCurrencyQuote.groupBy({
+          by: ['currencyId'],
+          where: { date: { lte: valuationDate } },
+          _max: { date: true },
+        }),
+      ],
+    );
 
     const movementCounts = new Map<string, number>();
     for (const account of financialAccounts) {
@@ -34,9 +42,16 @@ export class CurrencyService {
       );
     }
 
+    const quoteDates = new Map(
+      latestQuoteDates.flatMap(({ currencyId, _max }) =>
+        _max.date ? [[currencyId, _max.date] as const] : [],
+      ),
+    );
+
     return currencies.map((currency) => ({
       ...currency,
       movementCount: movementCounts.get(currency.id) ?? 0,
+      usdQuoteDate: quoteDates.get(currency.id)?.toISOString() ?? null,
     }));
   }
 

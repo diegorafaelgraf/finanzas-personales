@@ -1,6 +1,15 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Patch,
+  Post,
+} from '@nestjs/common';
 import { CreateCurrencyTypeDto } from './dto/create-currency-type.dto';
 import { CurrencyTypeService } from './currency-type.service';
+import { UpdateCurrencyTypeDto } from './dto/update-currency-type.dto';
 
 @Controller('currency-type')
 export class CurrencyTypeController {
@@ -19,6 +28,11 @@ export class CurrencyTypeController {
   @Post()
   add(@Body() dto: CreateCurrencyTypeDto) {
     return this.currencyTypeService.add(dto);
+  }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() dto: UpdateCurrencyTypeDto) {
+    return this.currencyTypeService.update(id, dto);
   }
 
   @Delete(':id')

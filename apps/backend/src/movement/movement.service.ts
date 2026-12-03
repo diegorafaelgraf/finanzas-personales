@@ -5,6 +5,7 @@ import {
   InternalServerErrorException,
   NotFoundException,
 } from '@nestjs/common';
+import { assertSufficientBalance } from '../financial-account/sufficient-balance';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateAdjustmentDto } from './dto/create-adjustment.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
@@ -38,6 +39,41 @@ export class MovementService {
     return financialAccount.movements;
   }
 
+  async delete(id: string) {
+    const movementId = this.validateId(id, 'Movement');
+
+    return this.prisma.$transaction(async (transaction) => {
+      const movement = await transaction.movement.findUnique({
+        where: { id: movementId },
+        select: {
+          date: true,
+          movementType: { select: { code: true } },
+        },
+      });
+
+      if (!movement) {
+        throw new NotFoundException('Movement not found');
+      }
+
+      if (
+        movement.movementType.code !== 'EXPENSE' &&
+        movement.movementType.code !== 'INCOME'
+      ) {
+        throw new BadRequestException(
+          'Only expenses and incomes can be deleted',
+        );
+      }
+
+      if (!this.isInCurrentBusinessMonth(movement.date, new Date())) {
+        throw new BadRequestException(
+          'Only expenses and incomes from the current month can be deleted',
+        );
+      }
+
+      return transaction.movement.delete({ where: { id: movementId } });
+    });
+  }
+
   async createAdjustment(dto: CreateAdjustmentDto) {
     const amount = this.validateAdjustmentAmount(dto?.amount);
     const date = this.validateDate(dto?.date);
@@ -64,6 +100,16 @@ export class MovementService {
         );
       }
 
+      if (amount < 0) {
+        await assertSufficientBalance(
+          transaction.movement.aggregate({
+            where: { financialAccountId },
+            _sum: { amount: true },
+          }),
+          Math.abs(amount),
+        );
+      }
+
       return transaction.movement.create({
         data: {
           financialAccountId,
@@ -79,6 +125,7 @@ export class MovementService {
   async createIncome(dto: CreateIncomeDto) {
     const amount = this.validateAmount(dto?.amount);
     const date = this.validateDate(dto?.date);
+    const description = this.validateDescription(dto?.description);
     const financialAccountId = this.validateId(
       dto?.financialAccountId,
       'Financial account',
@@ -108,6 +155,7 @@ export class MovementService {
           movementTypeId: movementType.id,
           date,
           amount,
+          description,
         },
         include: { movementType: true },
       });
@@ -238,6 +286,14 @@ export class MovementService {
         );
       }
 
+      await assertSufficientBalance(
+        transaction.movement.aggregate({
+          where: { financialAccountId: sourceId },
+          _sum: { amount: true },
+        }),
+        sourceAmount,
+      );
+
       return Promise.all([
         transaction.movement.create({
           data: {
@@ -283,6 +339,21 @@ export class MovementService {
     return amount;
   }
 
+  private validateDescription(description: unknown) {
+    if (typeof description !== 'string' || description.trim().length === 0) {
+      throw new BadRequestException('Income description is required');
+    }
+
+    const normalizedDescription = description.trim();
+    if (normalizedDescription.length > 120) {
+      throw new BadRequestException(
+        'Income description must be 120 characters or fewer',
+      );
+    }
+
+    return normalizedDescription;
+  }
+
   private validateDate(date: string) {
     const parsedDate = new Date(date);
     if (Number.isNaN(parsedDate.getTime())) {
@@ -296,5 +367,15 @@ export class MovementService {
       throw new BadRequestException(`${label} id is required`);
     }
     return id;
+  }
+
+  private isInCurrentBusinessMonth(date: Date, now: Date) {
+    const formatter = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric',
+      month: '2-digit',
+    });
+
+    return formatter.format(date) === formatter.format(now);
   }
 }

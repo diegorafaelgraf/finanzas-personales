@@ -8,6 +8,7 @@ describe('CurrencyService', () => {
   const findCurrencies = jest.fn();
   const findCurrency = jest.fn();
   const findFinancialAccounts = jest.fn();
+  const groupLatestQuoteDates = jest.fn();
   const create = jest.fn();
   const update = jest.fn();
 
@@ -16,6 +17,7 @@ describe('CurrencyService', () => {
     findCurrencies.mockReset();
     findCurrency.mockReset();
     findFinancialAccounts.mockReset();
+    groupLatestQuoteDates.mockReset();
     create.mockReset();
     update.mockReset();
     const module: TestingModule = await Test.createTestingModule({
@@ -26,6 +28,7 @@ describe('CurrencyService', () => {
           useValue: {
             currencyType: { findUnique: findCurrencyType },
             financialAccount: { findMany: findFinancialAccounts },
+            dollarCurrencyQuote: { groupBy: groupLatestQuoteDates },
             currency: {
               findMany: findCurrencies,
               findUnique: findCurrency,
@@ -42,6 +45,7 @@ describe('CurrencyService', () => {
   });
 
   it('returns currencies with their total movement counts', async () => {
+    const latestQuoteDate = new Date('2026-12-02T00:00:00.000Z');
     findCurrencies.mockResolvedValue([
       { id: 'ars-id', code: 'ARS', currencyType: { name: 'Fiat' } },
       { id: 'btc-id', code: 'BTC', currencyType: { name: 'Crypto' } },
@@ -50,6 +54,9 @@ describe('CurrencyService', () => {
       { currencyId: 'ars-id', _count: { movements: 2 } },
       { currencyId: 'ars-id', _count: { movements: 3 } },
     ]);
+    groupLatestQuoteDates.mockResolvedValue([
+      { currencyId: 'btc-id', _max: { date: latestQuoteDate } },
+    ]);
 
     await expect(service.findAll()).resolves.toEqual([
       {
@@ -57,14 +64,21 @@ describe('CurrencyService', () => {
         code: 'ARS',
         currencyType: { name: 'Fiat' },
         movementCount: 5,
+        usdQuoteDate: null,
       },
       {
         id: 'btc-id',
         code: 'BTC',
         currencyType: { name: 'Crypto' },
         movementCount: 0,
+        usdQuoteDate: latestQuoteDate.toISOString(),
       },
     ]);
+    expect(groupLatestQuoteDates).toHaveBeenCalledWith({
+      by: ['currencyId'],
+      where: { date: { lte: expect.any(Date) } },
+      _max: { date: true },
+    });
   });
 
   it('creates a currency after validating its type', async () => {
@@ -99,9 +113,7 @@ describe('CurrencyService', () => {
 
   it('updates all asset fields when there are no movements', async () => {
     findCurrency.mockResolvedValue({ id: 'currency-id' });
-    findFinancialAccounts.mockResolvedValue([
-      { _count: { movements: 0 } },
-    ]);
+    findFinancialAccounts.mockResolvedValue([{ _count: { movements: 0 } }]);
     findCurrencyType.mockResolvedValue({ id: 'type-id' });
     const updatedCurrency = { id: 'currency-id', code: 'ARS' };
     update.mockResolvedValue(updatedCurrency);
