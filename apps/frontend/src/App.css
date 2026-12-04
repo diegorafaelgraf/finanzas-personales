@@ -1549,6 +1549,35 @@ tbody tr:hover:not(:has(.table-state)) {
   color: #bbc3bf;
 }
 
+.development-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 13px 15px;
+  border: 1px solid #e7ae3a;
+  border-left: 6px solid #bd3215;
+  border-radius: 8px;
+  color: #5f1c12;
+  background: #fff1d6;
+}
+
+.development-banner-label {
+  padding: 5px 9px;
+  border-radius: 5px;
+  color: #fff;
+  background: #bd3215;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 1px;
+}
+
+.development-banner > span:last-child {
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .dashboard-heading {
   display: flex;
   align-items: center;

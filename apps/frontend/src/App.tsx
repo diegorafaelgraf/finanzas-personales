@@ -489,6 +489,12 @@ function Dashboard({
 
   return (
     <>
+      {import.meta.env.DEV && (
+        <aside className="development-banner" aria-label="Entorno de desarrollo">
+          <span className="development-banner-label">DEVELOP</span>
+          <span>Base de datos separada de la AppImage publicada.</span>
+        </aside>
+      )}
       <section className="dashboard-heading">
         <div>
           <div className="eyebrow">RESUMEN GENERAL</div>
