@@ -7,9 +7,63 @@
   "scripts": {
     "build": "tsc",
     "dev": "npm run build && wait-on http://localhost:5173 && electron . --no-sandbox",
-    "start": "electron ."
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux AppImage"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.0.1",
+    "@nestjs/core": "^11.0.1",
+    "@nestjs/platform-express": "^11.0.1",
+    "@prisma/adapter-better-sqlite3": "^7.10.0",
+    "@prisma/client": "^7.10.0",
+    "dotenv": "^17.4.2",
+    "prisma": "^7.10.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
-    "electron": "^44.3.0"
+    "electron": "44.3.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "com.diegorafael.finanzaspersonales",
+    "productName": "Finanzas Personales",
+    "asar": true,
+    "asarUnpack": [
+      "**/node_modules/@prisma/engines/**",
+      "**/node_modules/better-sqlite3/**"
+    ],
+    "directories": {
+      "output": "../../release"
+    },
+    "files": [
+      "backend-dist/**/*",
+      "dist/**/*",
+      "prisma-runtime-cli.cjs"
+    ],
+    "extraResources": [
+      {
+        "from": "../frontend/dist",
+        "to": "frontend"
+      },
+      {
+        "from": "../backend/prisma/schema.prisma",
+        "to": "prisma/schema.prisma"
+      },
+      {
+        "from": "../backend/prisma/migrations",
+        "to": "prisma/migrations"
+      },
+      {
+        "from": "prisma-runtime.config.cjs",
+        "to": "prisma-runtime.config.cjs"
+      }
+    ],
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Office"
+    }
   }
 }
