@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.1](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.2.0...v0.2.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **CI:** :bug: fix ci prisma client build ([cbf3fcf](https://github.com/diegorafaelgraf/finanzas-personales/commit/cbf3fcf62cbe77db191b59e88d8993b44cb88aae))
+
 ## [0.2.0](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.1.0...v0.2.0) (2026-12-04)
 
 
