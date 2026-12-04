@@ -134,3 +134,27 @@ Los scripts específicos de cada aplicación pueden ejecutarse mediante npm work
 ## Requisitos
 * Node.js >= 22.12.0
 * npm >= 11
+
+## Paquete de escritorio para Linux
+
+Para compilar un AppImage:
+
+```bash
+npm run dist:appimage
+```
+
+El archivo se genera en `release/`. Al abrir el paquete, se crea una base SQLite
+vacía en el directorio de datos de usuario de Electron y se aplican las
+migraciones automáticamente. La base local de desarrollo no se incluye en el
+paquete.
+
+## Releases
+
+Release Please crea o actualiza un pull request de release al recibir cambios
+en `main`, usando los commits [Conventional Commits](https://www.conventionalcommits.org/).
+Al integrar ese pull request, se crea una GitHub Release y se compila y adjunta
+una nueva AppImage. La versión de la aplicación desktop y la del lockfile se
+actualizan junto con la versión del proyecto.
+
+Para habilitar la creación del pull request, permite que GitHub Actions cree y
+apruebe pull requests en **Settings > Actions > General**.

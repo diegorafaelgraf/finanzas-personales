@@ -19,4 +19,6 @@ coverage/
 npm-debug.log*
 
 apps/backend/dist/
+apps/desktop/backend-dist/
+/release/
 .vscode
