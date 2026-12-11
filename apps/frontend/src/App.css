@@ -1365,6 +1365,20 @@ tbody tr:hover:not(:has(.table-state)) {
   background-repeat: no-repeat;
 }
 
+.expense-suggestion-status,
+.expense-suggestion-error {
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.expense-suggestion-status {
+  color: #78827f;
+}
+
+.expense-suggestion-error {
+  color: #a74639;
+}
+
 .field-hint {
   padding: 9px 10px;
   border: 1px solid #f1e6c9;

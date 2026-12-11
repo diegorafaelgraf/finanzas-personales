@@ -10,6 +10,7 @@ describe('ExpenseService', () => {
   const findMovementType = jest.fn();
   const createMovement = jest.fn();
   const aggregateBalance = jest.fn();
+  const groupExpenseNames = jest.fn();
   const transaction = {
     financialAccount: { findUnique: findFinancialAccount },
     category: { findUnique: findCategory },
@@ -24,6 +25,7 @@ describe('ExpenseService', () => {
     findMovementType.mockReset();
     createMovement.mockReset();
     aggregateBalance.mockReset();
+    groupExpenseNames.mockReset();
     aggregateBalance.mockResolvedValue({ _sum: { amount: 1250 } });
     prismaTransaction.mockReset();
     prismaTransaction.mockImplementation((callback) => callback(transaction));
@@ -35,13 +37,37 @@ describe('ExpenseService', () => {
           provide: PrismaService,
           useValue: {
             $transaction: prismaTransaction,
-            expense: { findMany: jest.fn() },
+            expense: { findMany: jest.fn(), groupBy: groupExpenseNames },
           },
         },
       ],
     }).compile();
 
     service = module.get<ExpenseService>(ExpenseService);
+  });
+
+  it('returns distinct prior expense names matching a trimmed search', async () => {
+    groupExpenseNames.mockResolvedValue([
+      { name: 'Compra de supermercado' },
+      { name: 'Compra de ropa' },
+    ]);
+
+    await expect(service.findSuggestions('  Compra ')).resolves.toEqual([
+      'Compra de supermercado',
+      'Compra de ropa',
+    ]);
+
+    expect(groupExpenseNames).toHaveBeenCalledWith({
+      by: ['name'],
+      where: { name: { contains: 'Compra' } },
+      orderBy: { name: 'asc' },
+      take: 8,
+    });
+  });
+
+  it('does not query the database for searches shorter than two characters', async () => {
+    await expect(service.findSuggestions(' a ')).resolves.toEqual([]);
+    expect(groupExpenseNames).not.toHaveBeenCalled();
   });
 
   it('creates an expense as a negative movement and requires its category', async () => {

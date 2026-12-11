@@ -28,6 +28,20 @@ export class ExpenseService {
     });
   }
 
+  async findSuggestions(query: string) {
+    const search = query.trim();
+    if (search.length < 2) return [];
+
+    const expenses = await this.prisma.expense.groupBy({
+      by: ['name'],
+      where: { name: { contains: search } },
+      orderBy: { name: 'asc' },
+      take: 8,
+    });
+
+    return expenses.map(({ name }) => name);
+  }
+
   async add(createExpenseDto: CreateExpenseDto) {
     const name = createExpenseDto?.name;
     const amount = createExpenseDto?.amount;

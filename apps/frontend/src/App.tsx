@@ -1333,6 +1333,12 @@ function MovementPage() {
     null,
   );
   const [categories, setCategories] = useState<CategoryOption[] | null>(null);
+  const [expenseSuggestions, setExpenseSuggestions] = useState<string[]>([]);
+  const [isSearchingExpenseSuggestions, setIsSearchingExpenseSuggestions] =
+    useState(false);
+  const [expenseSuggestionError, setExpenseSuggestionError] = useState<
+    string | null
+  >(null);
   const [values, setValues] = useState<Record<string, string>>({
     date: localDateTimeValue(),
   });
@@ -1404,6 +1410,56 @@ function MovementPage() {
       cancelled = true;
     };
   }, [categories, kind, optionsRetryKey]);
+
+  useEffect(() => {
+    const query = (values.name ?? "").trim();
+    if (kind !== "expense" || query.length < 2) {
+      setExpenseSuggestions([]);
+      setIsSearchingExpenseSuggestions(false);
+      setExpenseSuggestionError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    setExpenseSuggestions([]);
+    setIsSearchingExpenseSuggestions(true);
+    setExpenseSuggestionError(null);
+
+    const timeout = window.setTimeout(() => {
+      void request<string[]>(
+        `expense/suggestions?q=${encodeURIComponent(query)}`,
+        { signal: controller.signal },
+      )
+        .then((suggestions) =>
+          setExpenseSuggestions(
+            suggestions.filter(
+              (suggestion) =>
+                suggestion.trim().toLocaleLowerCase() !==
+                query.toLocaleLowerCase(),
+            ),
+          ),
+        )
+        .catch((searchError: unknown) => {
+          if (!controller.signal.aborted) {
+            setExpenseSuggestionError(
+              searchError instanceof Error
+                ? searchError.message
+                : "No se pudieron buscar gastos anteriores.",
+            );
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setIsSearchingExpenseSuggestions(false);
+          }
+        });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [kind, values.name]);
 
   const balanceAccountId =
     kind === "expense"
@@ -1694,6 +1750,7 @@ function MovementPage() {
                   </span>
                   <input
                     autoComplete="off"
+                    list="expense-name-suggestions"
                     maxLength={120}
                     onChange={(event) =>
                       updateValue("name", event.target.value)
@@ -1702,6 +1759,22 @@ function MovementPage() {
                     required
                     value={values.name ?? ""}
                   />
+                  <datalist id="expense-name-suggestions">
+                    {expenseSuggestions.map((suggestion) => (
+                      <option key={suggestion} value={suggestion} />
+                    ))}
+                  </datalist>
+                  {isSearchingExpenseSuggestions && (
+                    <span className="expense-suggestion-status" role="status">
+                      Buscando gastos anteriores...
+                    </span>
+                  )}
+                  {expenseSuggestionError && (
+                    <span className="expense-suggestion-error" role="alert">
+                      No se pudieron buscar gastos anteriores:{" "}
+                      {expenseSuggestionError}
+                    </span>
+                  )}
                 </label>
                 <label className="form-field">
                   <span>
