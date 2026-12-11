@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.3.0](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.2.1...v0.3.0) (2026-12-11)
+
+
+### Features
+
+* **Frontend and Backend:** :sparkles: show suggestions in incomes ([0476e28](https://github.com/diegorafaelgraf/finanzas-personales/commit/0476e28c40b3ea7469e1c69c33bd5b3f6f338965))
+* **Frontend and Backend:** :sparkles: show suggestions in the description of an expense ([22fe671](https://github.com/diegorafaelgraf/finanzas-personales/commit/22fe671ac3bd6b7cebea2475a9b378c590309039))
+* **Frontend:** :sparkles: add banner to identify develop environment ([cc2c736](https://github.com/diegorafaelgraf/finanzas-personales/commit/cc2c7361ca2483d8954d1c0279c1be4fa8b80e98))
+* **Frontend:** :sparkles: change application name ([785287e](https://github.com/diegorafaelgraf/finanzas-personales/commit/785287e041d1e412c9983fb7b2e87b6991387dcc))
+* **Frontend:** :sparkles: implements adjustment option ([6d72ce4](https://github.com/diegorafaelgraf/finanzas-personales/commit/6d72ce4bb8df47560f44ccfd8965a4a266ac0269))
+
+
+### Bug Fixes
+
+* **Develop Environment:** :bug: rebuild sqlite3 and wait until backend started ([9d370c1](https://github.com/diegorafaelgraf/finanzas-personales/commit/9d370c1efa700132ee3640fa7b12a1879ca1091b))
+
 ## [0.2.1](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.2.0...v0.2.1) (2026-12-04)
 
 

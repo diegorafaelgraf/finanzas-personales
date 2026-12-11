@@ -1,6 +1,6 @@
 {
   "name": "Finanzas Personales",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Desktop application for Finanzas Personales",
   "main": "dist/main.js",
