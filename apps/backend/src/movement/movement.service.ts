@@ -16,6 +16,26 @@ import { CreateTransferDto } from './dto/create-transfer.dto';
 export class MovementService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async findIncomeSuggestions(query: string) {
+    const search = query.trim();
+    if (search.length < 2) return [];
+
+    const movements = await this.prisma.movement.findMany({
+      where: {
+        movementType: { is: { code: 'INCOME' } },
+        description: { contains: search },
+      },
+      select: { description: true },
+      distinct: ['description'],
+      orderBy: { description: 'asc' },
+      take: 8,
+    });
+
+    return movements
+      .map(({ description }) => description)
+      .filter((description): description is string => description !== null);
+  }
+
   async findByFinancialAccountId(financialAccountId: string) {
     const id = this.validateId(financialAccountId, 'Financial account');
     const financialAccount = await this.prisma.financialAccount.findUnique({

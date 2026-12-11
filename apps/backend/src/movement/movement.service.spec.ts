@@ -13,6 +13,7 @@ describe('MovementService', () => {
   const findMovementForDeletion = jest.fn();
   const deleteMovement = jest.fn();
   const findFinancialAccountWithMovements = jest.fn();
+  const findIncomeDescriptions = jest.fn();
   const transaction = {
     financialAccount: { findMany: findAccounts, findUnique: findAccount },
     movementType: { findUnique: findMovementType },
@@ -35,6 +36,7 @@ describe('MovementService', () => {
     aggregateBalance.mockResolvedValue({ _sum: { amount: 1000 } });
     findMovementForDeletion.mockReset();
     deleteMovement.mockReset();
+    findIncomeDescriptions.mockReset();
     prismaTransaction.mockReset();
     prismaTransaction.mockImplementation((callback) => callback(transaction));
 
@@ -45,6 +47,7 @@ describe('MovementService', () => {
           provide: PrismaService,
           useValue: {
             $transaction: prismaTransaction,
+            movement: { findMany: findIncomeDescriptions },
             financialAccount: {
               findUnique: findFinancialAccountWithMovements,
             },
@@ -54,6 +57,34 @@ describe('MovementService', () => {
     }).compile();
 
     service = module.get<MovementService>(MovementService);
+  });
+
+  it('returns distinct prior income descriptions matching a trimmed search', async () => {
+    findIncomeDescriptions.mockResolvedValue([
+      { description: 'Sueldo mensual' },
+      { description: 'Sueldo extra' },
+    ]);
+
+    await expect(service.findIncomeSuggestions('  Sueldo ')).resolves.toEqual([
+      'Sueldo mensual',
+      'Sueldo extra',
+    ]);
+
+    expect(findIncomeDescriptions).toHaveBeenCalledWith({
+      where: {
+        movementType: { is: { code: 'INCOME' } },
+        description: { contains: 'Sueldo' },
+      },
+      select: { description: true },
+      distinct: ['description'],
+      orderBy: { description: 'asc' },
+      take: 8,
+    });
+  });
+
+  it('does not query the database for income searches shorter than two characters', async () => {
+    await expect(service.findIncomeSuggestions(' a ')).resolves.toEqual([]);
+    expect(findIncomeDescriptions).not.toHaveBeenCalled();
   });
 
   it('returns account movements newest first with type and expense category details', async () => {

@@ -1347,10 +1347,14 @@ function MovementPage() {
     null,
   );
   const [categories, setCategories] = useState<CategoryOption[] | null>(null);
-  const [expenseSuggestions, setExpenseSuggestions] = useState<string[]>([]);
-  const [isSearchingExpenseSuggestions, setIsSearchingExpenseSuggestions] =
-    useState(false);
-  const [expenseSuggestionError, setExpenseSuggestionError] = useState<
+  const [descriptionSuggestions, setDescriptionSuggestions] = useState<
+    string[]
+  >([]);
+  const [
+    isSearchingDescriptionSuggestions,
+    setIsSearchingDescriptionSuggestions,
+  ] = useState(false);
+  const [descriptionSuggestionError, setDescriptionSuggestionError] = useState<
     string | null
   >(null);
   const [values, setValues] = useState<Record<string, string>>({
@@ -1426,26 +1430,36 @@ function MovementPage() {
   }, [categories, kind, optionsRetryKey]);
 
   useEffect(() => {
-    const query = (values.name ?? "").trim();
-    if (kind !== "expense" || query.length < 2) {
-      setExpenseSuggestions([]);
-      setIsSearchingExpenseSuggestions(false);
-      setExpenseSuggestionError(null);
+    const query =
+      kind === "income"
+        ? (values.description ?? "").trim()
+        : (values.name ?? "").trim();
+    if (
+      (kind !== "expense" && kind !== "income") ||
+      query.length < 2
+    ) {
+      setDescriptionSuggestions([]);
+      setIsSearchingDescriptionSuggestions(false);
+      setDescriptionSuggestionError(null);
       return;
     }
 
     const controller = new AbortController();
-    setExpenseSuggestions([]);
-    setIsSearchingExpenseSuggestions(true);
-    setExpenseSuggestionError(null);
+    const suggestionEndpoint =
+      kind === "expense"
+        ? "expense/suggestions"
+        : "movement/income/suggestions";
+    setDescriptionSuggestions([]);
+    setIsSearchingDescriptionSuggestions(true);
+    setDescriptionSuggestionError(null);
 
     const timeout = window.setTimeout(() => {
       void request<string[]>(
-        `expense/suggestions?q=${encodeURIComponent(query)}`,
+        `${suggestionEndpoint}?q=${encodeURIComponent(query)}`,
         { signal: controller.signal },
       )
         .then((suggestions) =>
-          setExpenseSuggestions(
+          setDescriptionSuggestions(
             suggestions.filter(
               (suggestion) =>
                 suggestion.trim().toLocaleLowerCase() !==
@@ -1455,16 +1469,16 @@ function MovementPage() {
         )
         .catch((searchError: unknown) => {
           if (!controller.signal.aborted) {
-            setExpenseSuggestionError(
+            setDescriptionSuggestionError(
               searchError instanceof Error
                 ? searchError.message
-                : "No se pudieron buscar gastos anteriores.",
+                : "No se pudieron buscar descripciones anteriores.",
             );
           }
         })
         .finally(() => {
           if (!controller.signal.aborted) {
-            setIsSearchingExpenseSuggestions(false);
+            setIsSearchingDescriptionSuggestions(false);
           }
         });
     }, 250);
@@ -1473,7 +1487,7 @@ function MovementPage() {
       window.clearTimeout(timeout);
       controller.abort();
     };
-  }, [kind, values.name]);
+  }, [kind, values.description, values.name]);
 
   const balanceAccountId =
     kind === "expense"
@@ -1784,7 +1798,7 @@ function MovementPage() {
                   </span>
                   <input
                     autoComplete="off"
-                    list="expense-name-suggestions"
+                    list="movement-description-suggestions"
                     maxLength={120}
                     onChange={(event) =>
                       updateValue("name", event.target.value)
@@ -1793,20 +1807,20 @@ function MovementPage() {
                     required
                     value={values.name ?? ""}
                   />
-                  <datalist id="expense-name-suggestions">
-                    {expenseSuggestions.map((suggestion) => (
+                  <datalist id="movement-description-suggestions">
+                    {descriptionSuggestions.map((suggestion) => (
                       <option key={suggestion} value={suggestion} />
                     ))}
                   </datalist>
-                  {isSearchingExpenseSuggestions && (
-                    <span className="expense-suggestion-status" role="status">
+                  {isSearchingDescriptionSuggestions && (
+                    <span className="movement-suggestion-status" role="status">
                       Buscando gastos anteriores...
                     </span>
                   )}
-                  {expenseSuggestionError && (
-                    <span className="expense-suggestion-error" role="alert">
-                      No se pudieron buscar gastos anteriores:{" "}
-                      {expenseSuggestionError}
+                  {descriptionSuggestionError && (
+                    <span className="movement-suggestion-error" role="alert">
+                      No se pudieron buscar descripciones anteriores:{" "}
+                      {descriptionSuggestionError}
                     </span>
                   )}
                 </label>
@@ -1847,6 +1861,7 @@ function MovementPage() {
                 </span>
                 <input
                   autoComplete="off"
+                  list="movement-description-suggestions"
                   maxLength={120}
                   onChange={(event) =>
                     updateValue("description", event.target.value)
@@ -1855,6 +1870,22 @@ function MovementPage() {
                   required
                   value={values.description ?? ""}
                 />
+                <datalist id="movement-description-suggestions">
+                  {descriptionSuggestions.map((suggestion) => (
+                    <option key={suggestion} value={suggestion} />
+                  ))}
+                </datalist>
+                {isSearchingDescriptionSuggestions && (
+                  <span className="movement-suggestion-status" role="status">
+                    Buscando ingresos anteriores...
+                  </span>
+                )}
+                {descriptionSuggestionError && (
+                  <span className="movement-suggestion-error" role="alert">
+                    No se pudieron buscar descripciones anteriores:{" "}
+                    {descriptionSuggestionError}
+                  </span>
+                )}
               </label>
             )}
 
