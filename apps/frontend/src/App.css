@@ -489,7 +489,7 @@ select:focus-visible {
 
 .movement-kind-list {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 16px;
 }
@@ -1365,6 +1365,20 @@ tbody tr:hover:not(:has(.table-state)) {
   background-repeat: no-repeat;
 }
 
+.movement-suggestion-status,
+.movement-suggestion-error {
+  font-size: 9px;
+  font-weight: 400;
+}
+
+.movement-suggestion-status {
+  color: #78827f;
+}
+
+.movement-suggestion-error {
+  color: #a74639;
+}
+
 .field-hint {
   padding: 9px 10px;
   border: 1px solid #f1e6c9;
@@ -1547,6 +1561,35 @@ tbody tr:hover:not(:has(.table-state)) {
 .footer-dot {
   padding: 0 5px;
   color: #bbc3bf;
+}
+
+.development-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+  padding: 13px 15px;
+  border: 1px solid #e7ae3a;
+  border-left: 6px solid #bd3215;
+  border-radius: 8px;
+  color: #5f1c12;
+  background: #fff1d6;
+}
+
+.development-banner-label {
+  padding: 5px 9px;
+  border-radius: 5px;
+  color: #fff;
+  background: #bd3215;
+  font-size: 12px;
+  font-weight: 850;
+  letter-spacing: 1px;
+}
+
+.development-banner > span:last-child {
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .dashboard-heading {

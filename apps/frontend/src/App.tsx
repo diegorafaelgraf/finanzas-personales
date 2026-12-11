@@ -489,6 +489,12 @@ function Dashboard({
 
   return (
     <>
+      {import.meta.env.DEV && (
+        <aside className="development-banner" aria-label="Entorno de desarrollo">
+          <span className="development-banner-label">DEVELOP</span>
+          <span>Base de datos separada de la AppImage publicada.</span>
+        </aside>
+      )}
       <section className="dashboard-heading">
         <div>
           <div className="eyebrow">RESUMEN GENERAL</div>
@@ -1248,7 +1254,7 @@ function getErrorMessage(body: unknown): string | undefined {
   return undefined;
 }
 
-type MovementKind = "expense" | "income" | "transfer" | "sale";
+type MovementKind = "expense" | "income" | "adjustment" | "transfer" | "sale";
 
 type MovementAccountOption = {
   id: string;
@@ -1305,14 +1311,28 @@ const movementKinds: {
   label: string;
   description: string;
 }[] = [
-  { value: "expense", label: "Gasto", description: "Registrar un egreso" },
-  { value: "income", label: "Ingreso", description: "Registrar un ingreso" },
+  { value: "expense", 
+    label: "Gasto", 
+    description: "Registrar un egreso" 
+  },
+  { value: "income", 
+    label: "Ingreso", 
+    description: "Registrar un ingreso" 
+  },
+  {
+    value: "adjustment",
+    label: "Ajuste",
+    description: "Corregir el saldo de una cuenta",
+  },
   {
     value: "transfer",
     label: "Transferencia",
     description: "Mover entre cuentas",
   },
-  { value: "sale", label: "Venta", description: "Vender un activo" },
+  { value: "sale", 
+    label: "Venta", 
+    description: "Vender un activo" 
+  },
 ];
 
 function localDateTimeValue() {
@@ -1327,6 +1347,16 @@ function MovementPage() {
     null,
   );
   const [categories, setCategories] = useState<CategoryOption[] | null>(null);
+  const [descriptionSuggestions, setDescriptionSuggestions] = useState<
+    string[]
+  >([]);
+  const [
+    isSearchingDescriptionSuggestions,
+    setIsSearchingDescriptionSuggestions,
+  ] = useState(false);
+  const [descriptionSuggestionError, setDescriptionSuggestionError] = useState<
+    string | null
+  >(null);
   const [values, setValues] = useState<Record<string, string>>({
     date: localDateTimeValue(),
   });
@@ -1399,12 +1429,74 @@ function MovementPage() {
     };
   }, [categories, kind, optionsRetryKey]);
 
+  useEffect(() => {
+    const query =
+      kind === "income"
+        ? (values.description ?? "").trim()
+        : (values.name ?? "").trim();
+    if (
+      (kind !== "expense" && kind !== "income") ||
+      query.length < 2
+    ) {
+      setDescriptionSuggestions([]);
+      setIsSearchingDescriptionSuggestions(false);
+      setDescriptionSuggestionError(null);
+      return;
+    }
+
+    const controller = new AbortController();
+    const suggestionEndpoint =
+      kind === "expense"
+        ? "expense/suggestions"
+        : "movement/income/suggestions";
+    setDescriptionSuggestions([]);
+    setIsSearchingDescriptionSuggestions(true);
+    setDescriptionSuggestionError(null);
+
+    const timeout = window.setTimeout(() => {
+      void request<string[]>(
+        `${suggestionEndpoint}?q=${encodeURIComponent(query)}`,
+        { signal: controller.signal },
+      )
+        .then((suggestions) =>
+          setDescriptionSuggestions(
+            suggestions.filter(
+              (suggestion) =>
+                suggestion.trim().toLocaleLowerCase() !==
+                query.toLocaleLowerCase(),
+            ),
+          ),
+        )
+        .catch((searchError: unknown) => {
+          if (!controller.signal.aborted) {
+            setDescriptionSuggestionError(
+              searchError instanceof Error
+                ? searchError.message
+                : "No se pudieron buscar descripciones anteriores.",
+            );
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setIsSearchingDescriptionSuggestions(false);
+          }
+        });
+    }, 250);
+
+    return () => {
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [kind, values.description, values.name]);
+
   const balanceAccountId =
     kind === "expense"
       ? (values.financialAccountId ?? "")
-      : kind === "transfer" || kind === "sale"
-        ? (values.sourceFinancialAccountId ?? "")
-        : "";
+      : kind === "adjustment"
+        ? (values.financialAccountId ?? "")
+        : kind === "transfer" || kind === "sale"
+          ? (values.sourceFinancialAccountId ?? "")
+          : "";
   const balanceRequestKey = `${kind}:${balanceAccountId}:${balanceRequestRevision}:${balanceRetryKey}`;
 
   useEffect(() => {
@@ -1472,17 +1564,26 @@ function MovementPage() {
   const isLoadingBalance = balanceAccountId !== "" && !currentBalanceRequest;
   const debitAmountInput =
     kind === "sale" ? (values.sourceAmount ?? "") : (values.amount ?? "");
-  const debitAmount = Number(debitAmountInput);
+  const debitAmount = Math.abs(Number(debitAmountInput));
   const isInsufficientBalance =
     availableBalance !== null &&
+    (kind !== "adjustment" || Number(values.amount) < 0) &&
     debitAmountInput.trim() !== "" &&
     Number.isFinite(debitAmount) &&
     debitAmount > availableBalance;
+  const requiresBalanceValidation =
+    kind !== "adjustment" || Number(values.amount) < 0;
+  const isInvalidAdjustmentAmount =
+    kind === "adjustment" &&
+    (values.amount?.trim() === "" ||
+      !Number.isFinite(Number(values.amount)) ||
+      Number(values.amount) === 0);
   const canSubmit =
     !isSaving &&
     !isLoadingAccounts &&
     !accountError &&
     accountOptions.length > 0 &&
+    !isInvalidAdjustmentAmount &&
     (kind !== "expense" ||
       (!isLoadingCategories && !categoryError && categoryOptions.length > 0)) &&
     (!["transfer", "sale"].includes(kind) ||
@@ -1490,7 +1591,8 @@ function MovementPage() {
         destinationAccounts.some(
           (account) => account.id === values.destinationFinancialAccountId,
           ))) &&
-    (balanceAccountId === "" ||
+    (!requiresBalanceValidation ||
+      balanceAccountId === "" ||
       (!isLoadingBalance &&
           !balanceError &&
           availableBalance !== null &&
@@ -1539,6 +1641,13 @@ function MovementPage() {
         financialAccountId: values.financialAccountId,
         categoryId: values.categoryId,
         name: values.name.trim(),
+        amount: Number(values.amount),
+        date,
+      };
+    } else if (kind === "adjustment") {
+      endpoint = "movement/adjustment";
+      payload = {
+        financialAccountId: values.financialAccountId,
         amount: Number(values.amount),
         date,
       };
@@ -1601,7 +1710,8 @@ function MovementPage() {
           <div className="eyebrow">REGISTRO DE MOVIMIENTOS</div>
           <h1>Registrar movimiento</h1>
           <p>
-            Ingresa gastos, ingresos, transferencias o ventas en tus cuentas.
+            Ingresa gastos, ingresos, ajustes, transferencias o ventas en tus
+            cuentas.
           </p>
         </div>
       </section>
@@ -1688,6 +1798,7 @@ function MovementPage() {
                   </span>
                   <input
                     autoComplete="off"
+                    list="movement-description-suggestions"
                     maxLength={120}
                     onChange={(event) =>
                       updateValue("name", event.target.value)
@@ -1696,6 +1807,22 @@ function MovementPage() {
                     required
                     value={values.name ?? ""}
                   />
+                  <datalist id="movement-description-suggestions">
+                    {descriptionSuggestions.map((suggestion) => (
+                      <option key={suggestion} value={suggestion} />
+                    ))}
+                  </datalist>
+                  {isSearchingDescriptionSuggestions && (
+                    <span className="movement-suggestion-status" role="status">
+                      Buscando gastos anteriores...
+                    </span>
+                  )}
+                  {descriptionSuggestionError && (
+                    <span className="movement-suggestion-error" role="alert">
+                      No se pudieron buscar descripciones anteriores:{" "}
+                      {descriptionSuggestionError}
+                    </span>
+                  )}
                 </label>
                 <label className="form-field">
                   <span>
@@ -1734,6 +1861,7 @@ function MovementPage() {
                 </span>
                 <input
                   autoComplete="off"
+                  list="movement-description-suggestions"
                   maxLength={120}
                   onChange={(event) =>
                     updateValue("description", event.target.value)
@@ -1742,6 +1870,22 @@ function MovementPage() {
                   required
                   value={values.description ?? ""}
                 />
+                <datalist id="movement-description-suggestions">
+                  {descriptionSuggestions.map((suggestion) => (
+                    <option key={suggestion} value={suggestion} />
+                  ))}
+                </datalist>
+                {isSearchingDescriptionSuggestions && (
+                  <span className="movement-suggestion-status" role="status">
+                    Buscando ingresos anteriores...
+                  </span>
+                )}
+                {descriptionSuggestionError && (
+                  <span className="movement-suggestion-error" role="alert">
+                    No se pudieron buscar descripciones anteriores:{" "}
+                    {descriptionSuggestionError}
+                  </span>
+                )}
               </label>
             )}
 
@@ -1874,7 +2018,7 @@ function MovementPage() {
             ) : (
               <label className="form-field">
                 <span>
-                  Monto
+                  {kind === "adjustment" ? "Monto del ajuste" : "Monto"}
                   {kind === "transfer" && sourceAccount
                     ? ` (${sourceAccount.currency.code})`
                     : selectedAccount
@@ -1883,9 +2027,14 @@ function MovementPage() {
                   <span className="required-mark"> *</span>
                 </span>
                 <input
-                  min="0.00000001"
+                  min={kind === "adjustment" ? undefined : "0.00000001"}
                   onChange={(event) =>
                     updateValue("amount", event.target.value)
+                  }
+                  placeholder={
+                    kind === "adjustment"
+                      ? "Positivo suma; negativo resta"
+                      : undefined
                   }
                   required
                   step="any"
@@ -1893,6 +2042,23 @@ function MovementPage() {
                   value={values.amount ?? ""}
                 />
               </label>
+            )}
+
+            {kind === "adjustment" && (
+              <>
+                <div className="field-hint movement-hint">
+                  Un monto positivo aumenta el saldo; uno negativo lo reduce.
+                </div>
+                {values.amount?.trim() !== "" &&
+                  Number(values.amount) === 0 && (
+                    <div
+                      className="field-hint movement-hint movement-balance-error"
+                      role="alert"
+                    >
+                      El importe del ajuste debe ser distinto de cero.
+                    </div>
+                  )}
+              </>
             )}
 
             {balanceAccountId !== "" && isLoadingBalance && (
@@ -1913,9 +2079,11 @@ function MovementPage() {
             )}
             {availableBalance !== null && currentBalanceRequest?.status === "success" && (
               <div className="field-hint movement-hint">
-                {kind === "expense"
-                  ? "Saldo disponible"
-                  : "Saldo disponible en la cuenta de origen"}
+                {kind === "adjustment"
+                  ? "Saldo actual"
+                  : kind === "expense"
+                    ? "Saldo disponible"
+                    : "Saldo disponible en la cuenta de origen"}
                 : {originBalanceFormat.format(availableBalance)}{" "}
                 {currentBalanceRequest.currencyCode}
               </div>
@@ -1927,9 +2095,13 @@ function MovementPage() {
                   className="field-hint movement-hint movement-balance-error"
                   role="alert"
                 >
-                  El importe supera el saldo disponible de{" "}
-                  {originBalanceFormat.format(availableBalance)}{" "}
-                  {currentBalanceRequest.currencyCode}. No se puede registrar.
+                  {kind === "adjustment"
+                    ? "El ajuste dejaría la cuenta en negativo. "
+                    : "El importe supera el saldo disponible de "}
+                  {kind === "adjustment" &&
+                    `${originBalanceFormat.format(availableBalance)} ${currentBalanceRequest.currencyCode}.`}
+                  {kind !== "adjustment" &&
+                    `${originBalanceFormat.format(availableBalance)} ${currentBalanceRequest.currencyCode}. No se puede registrar.`}
                 </div>
               )}
 
@@ -1962,6 +2134,11 @@ function MovementPage() {
                   gastos.
                 </div>
               )}
+            {kind === "adjustment" && !selectedAccount && (
+              <div className="field-hint movement-hint">
+                Selecciona la cuenta cuyo saldo quieres corregir.
+              </div>
+            )}
             {(kind === "transfer" || kind === "sale") &&
               sourceAccount &&
               destinationAccounts.length === 0 && (
@@ -1991,6 +2168,8 @@ function MovementPage() {
               "El importe se descuenta del saldo de la cuenta y queda asociado a una categoría."}
             {kind === "income" &&
               "El importe se suma al saldo de la cuenta seleccionada."}
+            {kind === "adjustment" &&
+              "Corrige el saldo de una cuenta: un importe positivo lo aumenta y uno negativo lo reduce."}
             {kind === "transfer" &&
               "El importe sale de la cuenta de origen y se acredita en otra cuenta de la misma moneda."}
             {kind === "sale" &&

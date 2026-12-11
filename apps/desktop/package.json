@@ -1,12 +1,12 @@
 {
-  "name": "desktop",
+  "name": "Finanzas Personales",
   "version": "0.2.1",
   "private": true,
   "description": "Desktop application for Finanzas Personales",
   "main": "dist/main.js",
   "scripts": {
     "build": "tsc",
-    "dev": "npm run build && wait-on http://localhost:5173 && electron . --no-sandbox",
+    "dev": "npm run build && wait-on http://127.0.0.1:5173 http://127.0.0.1:3000 && electron . --no-sandbox",
     "start": "electron .",
     "dist:linux": "electron-builder --linux AppImage"
   },

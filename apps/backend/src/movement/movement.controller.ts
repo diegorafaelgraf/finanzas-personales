@@ -1,4 +1,12 @@
-import { Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  Param,
+  Post,
+  Query,
+} from '@nestjs/common';
 import { CreateAdjustmentDto } from './dto/create-adjustment.dto';
 import { CreateIncomeDto } from './dto/create-income.dto';
 import { CreateSaleDto } from './dto/create-sale.dto';
@@ -14,6 +22,11 @@ export class MovementController {
     @Param('financialAccountId') financialAccountId: string,
   ) {
     return this.movementService.findByFinancialAccountId(financialAccountId);
+  }
+
+  @Get('income/suggestions')
+  findIncomeSuggestions(@Query('q') query = '') {
+    return this.movementService.findIncomeSuggestions(query);
   }
 
   @Delete(':id')
