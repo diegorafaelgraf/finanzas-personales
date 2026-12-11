@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.3.0...v0.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **CI:** :bug: fix invalid package name ([9e7f0e8](https://github.com/diegorafaelgraf/finanzas-personales/commit/9e7f0e89837334ed030caf3ebd49c4402a39cf6d))
+
 ## [0.3.0](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.2.1...v0.3.0) (2026-12-11)
 
 
