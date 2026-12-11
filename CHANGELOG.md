@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.2](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.3.1...v0.3.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **CI:** :sparkles: add package-lock.json updated ([648d8d6](https://github.com/diegorafaelgraf/finanzas-personales/commit/648d8d6ef2e9a618e188deceee971f21e0055a08))
+
 ## [0.3.1](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.3.0...v0.3.1) (2026-12-11)
 
 
