@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.4.0](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.3.2...v0.4.0) (2026-12-14)
+
+
+### Features
+
+* **quotes:** allow editing current-day rates ([c7480e5](https://github.com/diegorafaelgraf/finanzas-personales/commit/c7480e5313bc7e215b3b32413afc3755c3b2bb0b))
+* **reports:** add monthly balance evolution report ([579eafb](https://github.com/diegorafaelgraf/finanzas-personales/commit/579eafbbdfd8d7a2bffe699ed6d9054b33792db3))
+
+
+### Bug Fixes
+
+* **navigation:** style sidebar scrollbar ([6839285](https://github.com/diegorafaelgraf/finanzas-personales/commit/6839285612d8c3be28d558774c29547b44ccddc9))
+
 ## [0.3.2](https://github.com/diegorafaelgraf/finanzas-personales/compare/v0.3.1...v0.3.2) (2026-12-11)
 
 
