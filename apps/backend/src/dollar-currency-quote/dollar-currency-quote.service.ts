@@ -3,8 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isCurrentArgentinaDate } from '../common/argentina-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateDollarCurrencyQuoteDto } from './dto/create-dollar-currency-quote.dto';
+import { UpdateDollarCurrencyQuoteDto } from './dto/update-dollar-currency-quote.dto';
 
 @Injectable()
 export class DollarCurrencyQuoteService {
@@ -57,6 +59,30 @@ export class DollarCurrencyQuoteService {
 
     return this.prisma.dollarCurrencyQuote.create({
       data: { currencyId, date, usdValue },
+      include: { currency: true },
+    });
+  }
+
+  async update(id: string, dto: UpdateDollarCurrencyQuoteDto) {
+    const usdValue = dto?.usdValue;
+    if (
+      typeof usdValue !== 'number' ||
+      !Number.isFinite(usdValue) ||
+      usdValue <= 0
+    ) {
+      throw new BadRequestException('USD value must be a positive number');
+    }
+
+    const quote = await this.findById(id);
+    if (!isCurrentArgentinaDate(quote.date)) {
+      throw new BadRequestException(
+        'Only the current day USD quote can be updated',
+      );
+    }
+
+    return this.prisma.dollarCurrencyQuote.update({
+      where: { id },
+      data: { usdValue },
       include: { currency: true },
     });
   }

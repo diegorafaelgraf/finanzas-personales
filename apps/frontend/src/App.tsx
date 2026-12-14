@@ -262,6 +262,7 @@ type MonthlyBalancePoint = {
 };
 
 type BlueDollarRate = {
+  id: string;
   date: string;
   usdArsBuy: number;
 };
@@ -408,6 +409,19 @@ function getLocalDateInputValue() {
     String(now.getMonth() + 1).padStart(2, "0"),
     String(now.getDate()).padStart(2, "0"),
   ].join("-");
+}
+
+function getArgentinaDateInputValue() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: "year" | "month" | "day") =>
+    parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 function formatOriginBalance(account: FinancialAccountBalance) {
@@ -1082,13 +1096,50 @@ function Dashboard({
 }
 
 function BlueDollarRatePage() {
-  const [date, setDate] = useState(getLocalDateInputValue);
+  const todayDate = getArgentinaDateInputValue();
+  const [date, setDate] = useState(todayDate);
   const [usdArsBuy, setUsdArsBuy] = useState("");
+  const [todayRate, setTodayRate] = useState<BlueDollarRate | null>(null);
+  const [isLoadingTodayRate, setIsLoadingTodayRate] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const isEditingTodayRate = date === todayDate && todayRate !== null;
 
-  async function addBlueDollarRate(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTodayRate() {
+      setIsLoadingTodayRate(true);
+      setLoadError(null);
+      try {
+        const rates = await request<BlueDollarRate[]>("blue-dollar-rate");
+        if (cancelled) return;
+        const currentRate =
+          rates.find((rate) => rate.date.slice(0, 10) === todayDate) ?? null;
+        setTodayRate(currentRate);
+        if (currentRate) setUsdArsBuy(String(currentRate.usdArsBuy));
+      } catch (loadFailure) {
+        if (!cancelled) {
+          setLoadError(
+            loadFailure instanceof Error
+              ? loadFailure.message
+              : "No se pudo consultar la cotización del dólar blue de hoy.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoadingTodayRate(false);
+      }
+    }
+
+    void loadTodayRate();
+    return () => {
+      cancelled = true;
+    };
+  }, [todayDate]);
+
+  async function saveBlueDollarRate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const rate = Number(usdArsBuy);
     if (!Number.isFinite(rate) || rate <= 0) {
@@ -1100,13 +1151,30 @@ function BlueDollarRatePage() {
     setError(null);
     setNotice(null);
     try {
-      await request<BlueDollarRate>("blue-dollar-rate", {
-        method: "POST",
-        body: JSON.stringify({ date, usdArsBuy: rate }),
-      });
-      setUsdArsBuy("");
-      setDate(getLocalDateInputValue());
-      setNotice("Se cargó la cotización del dólar blue.");
+      const rateToUpdate = date === todayDate ? todayRate : null;
+      const savedRate = await request<BlueDollarRate>(
+        rateToUpdate
+          ? `blue-dollar-rate/${rateToUpdate.id}`
+          : "blue-dollar-rate",
+        {
+          method: rateToUpdate ? "PATCH" : "POST",
+          body: JSON.stringify({ date, usdArsBuy: rate }),
+        },
+      );
+      if (date === todayDate) setTodayRate(savedRate);
+      setDate(todayDate);
+      setUsdArsBuy(
+        date === todayDate
+          ? String(savedRate.usdArsBuy)
+          : todayRate
+            ? String(todayRate.usdArsBuy)
+            : "",
+      );
+      setNotice(
+        rateToUpdate
+          ? "Se actualizó la cotización del dólar blue de hoy."
+          : "Se cargó la cotización del dólar blue.",
+      );
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -1138,8 +1206,12 @@ function BlueDollarRatePage() {
               U$S
             </div>
             <div>
-              <div className="panel-kicker">NUEVA COTIZACIÓN</div>
-              <h2>Cargar dólar blue</h2>
+              <div className="panel-kicker">
+                {isEditingTodayRate ? "COTIZACIÓN DE HOY" : "NUEVA COTIZACIÓN"}
+              </div>
+              <h2>
+                {isEditingTodayRate ? "Editar dólar blue" : "Cargar dólar blue"}
+              </h2>
             </div>
           </div>
           <p className="form-intro">
@@ -1147,6 +1219,14 @@ function BlueDollarRatePage() {
             dólares.
           </p>
 
+          {loadError && (
+            <div className="alert alert-error" role="alert">
+              <span className="alert-icon">!</span>
+              <span>
+                No se pudo consultar la cotización de hoy: {loadError}
+              </span>
+            </div>
+          )}
           {error && (
             <div className="alert alert-error" role="alert">
               <span className="alert-icon">!</span>
@@ -1162,7 +1242,7 @@ function BlueDollarRatePage() {
 
           <form
             className="admin-form"
-            onSubmit={(event) => void addBlueDollarRate(event)}
+            onSubmit={(event) => void saveBlueDollarRate(event)}
           >
             <label className="form-field">
               <span>
@@ -1170,7 +1250,18 @@ function BlueDollarRatePage() {
                 <span className="required-mark"> *</span>
               </span>
               <input
-                onChange={(event) => setDate(event.target.value)}
+                disabled={isLoadingTodayRate}
+                onChange={(event) => {
+                  const nextDate = event.target.value;
+                  setDate(nextDate);
+                  setUsdArsBuy(
+                    nextDate === todayDate && todayRate
+                      ? String(todayRate.usdArsBuy)
+                      : "",
+                  );
+                  setError(null);
+                  setNotice(null);
+                }}
                 required
                 type="date"
                 value={date}
@@ -1182,6 +1273,7 @@ function BlueDollarRatePage() {
                 <span className="required-mark"> *</span>
               </span>
               <input
+                disabled={isLoadingTodayRate || Boolean(loadError)}
                 min="0"
                 onChange={(event) => setUsdArsBuy(event.target.value)}
                 placeholder="Ej. 1450"
@@ -1191,9 +1283,17 @@ function BlueDollarRatePage() {
                 value={usdArsBuy}
               />
             </label>
-            <button className="submit-button" disabled={isSaving} type="submit">
+            <button
+              className="submit-button"
+              disabled={isSaving || isLoadingTodayRate || Boolean(loadError)}
+              type="submit"
+            >
               {isSaving ? <span className="button-spinner" /> : <span>+</span>}
-              {isSaving ? "Guardando..." : "Guardar cotización"}
+              {isSaving
+                ? "Guardando..."
+                : isEditingTodayRate
+                  ? "Actualizar cotización"
+                  : "Guardar cotización"}
             </button>
           </form>
 
@@ -1201,7 +1301,10 @@ function BlueDollarRatePage() {
             <span className="note-icon" aria-hidden="true">
               i
             </span>
-            <span>Debe ingresarse una cotización positiva.</span>
+            <span>
+              Debe ingresarse una cotización positiva. Solo se puede editar la
+              cotización del día actual.
+            </span>
           </div>
         </aside>
       </section>
@@ -1213,7 +1316,8 @@ function DollarCurrencyQuotesPage() {
   const [currencies, setCurrencies] = useState<DollarQuoteCurrency[]>([]);
   const [quotes, setQuotes] = useState<DollarCurrencyQuote[]>([]);
   const [currencyId, setCurrencyId] = useState("");
-  const [date, setDate] = useState(getLocalDateInputValue);
+  const todayDate = getArgentinaDateInputValue();
+  const [date, setDate] = useState(todayDate);
   const [usdValue, setUsdValue] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -1277,10 +1381,13 @@ function DollarCurrencyQuotesPage() {
   const selectedCurrency = currencies.find(
     (currency) => currency.id === currencyId,
   );
-  const duplicateQuote = quotes.some(
+  const selectedDateQuote = quotes.find(
     (quote) =>
       quote.currencyId === currencyId && quote.date.slice(0, 10) === date,
   );
+  const quoteToUpdate =
+    date === todayDate && selectedDateQuote ? selectedDateQuote : null;
+  const duplicateQuote = Boolean(selectedDateQuote && !quoteToUpdate);
 
   async function addQuote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -1303,22 +1410,35 @@ function DollarCurrencyQuotesPage() {
     setNotice(null);
     try {
       const quote = await request<DollarCurrencyQuote>(
-        "dollar-currency-quote",
+        quoteToUpdate
+          ? `dollar-currency-quote/${quoteToUpdate.id}`
+          : "dollar-currency-quote",
         {
-          method: "POST",
+          method: quoteToUpdate ? "PATCH" : "POST",
           body: JSON.stringify({ currencyId, date, usdValue: value }),
         },
       );
-      setQuotes((current) =>
-        [quote, ...current].sort(
+      setQuotes((current) => {
+        const updatedQuotes = quoteToUpdate
+          ? current.map((currentQuote) =>
+              currentQuote.id === quote.id ? quote : currentQuote,
+            )
+          : [quote, ...current];
+        return updatedQuotes.sort(
           (left, right) =>
             new Date(right.date).getTime() - new Date(left.date).getTime(),
-        ),
-      );
-      setCurrencyId("");
-      setUsdValue("");
+        );
+      });
+      if (!quoteToUpdate) {
+        setCurrencyId("");
+        setUsdValue("");
+      } else {
+        setUsdValue(String(quote.usdValue));
+      }
       setNotice(
-        `Se cargó la cotización USD para ${selectedCurrency.code}.`,
+        quoteToUpdate
+          ? `Se actualizó la cotización USD de hoy para ${selectedCurrency.code}.`
+          : `Se cargó la cotización USD para ${selectedCurrency.code}.`,
       );
     } catch (saveError) {
       setError(
@@ -1338,8 +1458,8 @@ function DollarCurrencyQuotesPage() {
           <div className="eyebrow">COTIZACIONES</div>
           <h1>Cotizaciones USD de activos</h1>
           <p>
-            Registra el valor en dólares de una unidad de cada activo financiero.
-            ARS y USD usan sus propias reglas de conversión.
+            Registra el valor en dólares de una unidad de cada activo
+            financiero. ARS y USD usan sus propias reglas de conversión.
           </p>
         </div>
       </section>
@@ -1351,8 +1471,14 @@ function DollarCurrencyQuotesPage() {
               USD
             </div>
             <div>
-              <div className="panel-kicker">NUEVA COTIZACIÓN</div>
-              <h2>Cargar valor por unidad</h2>
+              <div className="panel-kicker">
+                {quoteToUpdate ? "COTIZACIÓN DE HOY" : "NUEVA COTIZACIÓN"}
+              </div>
+              <h2>
+                {quoteToUpdate
+                  ? "Editar valor por unidad"
+                  : "Cargar valor por unidad"}
+              </h2>
             </div>
           </div>
           <p className="form-intro">
@@ -1373,7 +1499,10 @@ function DollarCurrencyQuotesPage() {
             </div>
           )}
 
-          <form className="admin-form" onSubmit={(event) => void addQuote(event)}>
+          <form
+            className="admin-form"
+            onSubmit={(event) => void addQuote(event)}
+          >
             <label className="form-field">
               <span>
                 Activo financiero<span className="required-mark"> *</span>
@@ -1381,7 +1510,18 @@ function DollarCurrencyQuotesPage() {
               <select
                 disabled={isLoading || currencies.length === 0}
                 onChange={(event) => {
-                  setCurrencyId(event.target.value);
+                  const nextCurrencyId = event.target.value;
+                  setCurrencyId(nextCurrencyId);
+                  const matchingQuote = quotes.find(
+                    (quote) =>
+                      quote.currencyId === nextCurrencyId &&
+                      quote.date.slice(0, 10) === date,
+                  );
+                  setUsdValue(
+                    matchingQuote && date === todayDate
+                      ? String(matchingQuote.usdValue)
+                      : "",
+                  );
                   setError(null);
                   setNotice(null);
                 }}
@@ -1407,7 +1547,22 @@ function DollarCurrencyQuotesPage() {
                 Fecha de vigencia<span className="required-mark"> *</span>
               </span>
               <input
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  const nextDate = event.target.value;
+                  setDate(nextDate);
+                  const matchingQuote = quotes.find(
+                    (quote) =>
+                      quote.currencyId === currencyId &&
+                      quote.date.slice(0, 10) === nextDate,
+                  );
+                  setUsdValue(
+                    matchingQuote && nextDate === todayDate
+                      ? String(matchingQuote.usdValue)
+                      : "",
+                  );
+                  setError(null);
+                  setNotice(null);
+                }}
                 required
                 type="date"
                 value={date}
@@ -1430,7 +1585,8 @@ function DollarCurrencyQuotesPage() {
             </label>
             {duplicateQuote && (
               <div className="field-hint">
-                Ya hay una cotización para este activo en esa fecha.
+                Ya hay una cotización para este activo en esa fecha. Solo se
+                pueden editar cotizaciones del día actual.
               </div>
             )}
             {currencies.length === 0 && !isLoading && !loadError && (
@@ -1450,7 +1606,11 @@ function DollarCurrencyQuotesPage() {
               type="submit"
             >
               {isSaving ? <span className="button-spinner" /> : <span>+</span>}
-              {isSaving ? "Guardando..." : "Guardar cotización"}
+              {isSaving
+                ? "Guardando..."
+                : quoteToUpdate
+                  ? "Actualizar cotización"
+                  : "Guardar cotización"}
             </button>
           </form>
 
@@ -1458,7 +1618,10 @@ function DollarCurrencyQuotesPage() {
             <span className="note-icon" aria-hidden="true">
               i
             </span>
-            <span>La cotización debe ser positiva y única por activo y fecha.</span>
+            <span>
+              La cotización debe ser positiva. Solo se puede editar la del día
+              actual.
+            </span>
           </div>
         </aside>
 
@@ -1467,10 +1630,13 @@ function DollarCurrencyQuotesPage() {
             <div>
               <div className="panel-kicker">ESTADO</div>
               <h2>Última cotización por activo</h2>
-              <p>Se muestra el valor más reciente registrado para cada activo.</p>
+              <p>
+                Se muestra el valor más reciente registrado para cada activo.
+              </p>
             </div>
             <div className="record-count">
-              {currencies.length} {currencies.length === 1 ? "activo" : "activos"}
+              {currencies.length}{" "}
+              {currencies.length === 1 ? "activo" : "activos"}
             </div>
           </div>
 
@@ -1504,31 +1670,37 @@ function DollarCurrencyQuotesPage() {
                   <th>Valor por unidad</th>
                   <th>Fecha</th>
                   <th>Estado</th>
+                  <th>Acción</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
                   <tr>
-                    <td className="table-state" colSpan={4}>
+                    <td className="table-state" colSpan={5}>
                       <span className="spinner" />
                       Cargando cotizaciones...
                     </td>
                   </tr>
                 ) : loadError ? (
                   <tr>
-                    <td className="table-state empty-state" colSpan={4}>
+                    <td className="table-state empty-state" colSpan={5}>
                       No se pudieron cargar las cotizaciones.
                     </td>
                   </tr>
                 ) : currencies.length === 0 ? (
                   <tr>
-                    <td className="table-state empty-state" colSpan={4}>
+                    <td className="table-state empty-state" colSpan={5}>
                       No hay activos que requieran una cotización USD manual.
                     </td>
                   </tr>
                 ) : (
                   currencies.map((currency) => {
                     const quote = latestQuotes.get(currency.id);
+                    const currentDayQuote = quotes.find(
+                      (item) =>
+                        item.currencyId === currency.id &&
+                        item.date.slice(0, 10) === todayDate,
+                    );
                     return (
                       <tr key={currency.id}>
                         <td>
@@ -1550,6 +1722,29 @@ function DollarCurrencyQuotesPage() {
                             freshDays={1}
                             warningDays={7}
                           />
+                        </td>
+                        <td>
+                          {currentDayQuote && (
+                            <button
+                              aria-label={`Editar cotización de ${currency.code}`}
+                              className="edit-button"
+                              disabled={isSaving}
+                              onClick={() => {
+                                setCurrencyId(currency.id);
+                                setDate(todayDate);
+                                setUsdValue(String(currentDayQuote.usdValue));
+                                setError(null);
+                                setNotice(null);
+                              }}
+                              title="Editar cotización de hoy"
+                              type="button"
+                            >
+                              <svg viewBox="0 0 20 20" aria-hidden="true">
+                                <path d="m13.8 3.2 3 3-9.5 9.5-4 .9.9-4z" />
+                                <path d="m11.9 5.1 3 3" />
+                              </svg>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
