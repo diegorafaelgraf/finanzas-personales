@@ -858,7 +858,10 @@ function Dashboard({
   return (
     <>
       {import.meta.env.DEV && (
-        <aside className="development-banner" aria-label="Entorno de desarrollo">
+        <aside
+          className="development-banner"
+          aria-label="Entorno de desarrollo"
+        >
           <span className="development-banner-label">DEVELOP</span>
           <span>Base de datos separada de la AppImage publicada.</span>
         </aside>
@@ -1860,14 +1863,8 @@ const movementKinds: {
   label: string;
   description: string;
 }[] = [
-  { value: "expense", 
-    label: "Gasto", 
-    description: "Registrar un egreso" 
-  },
-  { value: "income", 
-    label: "Ingreso", 
-    description: "Registrar un ingreso" 
-  },
+  { value: "expense", label: "Gasto", description: "Registrar un egreso" },
+  { value: "income", label: "Ingreso", description: "Registrar un ingreso" },
   {
     value: "adjustment",
     label: "Ajuste",
@@ -1878,10 +1875,7 @@ const movementKinds: {
     label: "Transferencia",
     description: "Mover entre cuentas",
   },
-  { value: "sale", 
-    label: "Venta", 
-    description: "Vender un activo" 
-  },
+  { value: "sale", label: "Venta", description: "Vender un activo" },
 ];
 
 function localDateTimeValue() {
@@ -1983,10 +1977,7 @@ function MovementPage() {
       kind === "income"
         ? (values.description ?? "").trim()
         : (values.name ?? "").trim();
-    if (
-      (kind !== "expense" && kind !== "income") ||
-      query.length < 2
-    ) {
+    if ((kind !== "expense" && kind !== "income") || query.length < 2) {
       setDescriptionSuggestions([]);
       setIsSearchingDescriptionSuggestions(false);
       setDescriptionSuggestionError(null);
@@ -2139,13 +2130,13 @@ function MovementPage() {
       (sourceAccount !== undefined &&
         destinationAccounts.some(
           (account) => account.id === values.destinationFinancialAccountId,
-          ))) &&
+        ))) &&
     (!requiresBalanceValidation ||
       balanceAccountId === "" ||
       (!isLoadingBalance &&
-          !balanceError &&
-          availableBalance !== null &&
-          !isInsufficientBalance));
+        !balanceError &&
+        availableBalance !== null &&
+        !isInsufficientBalance));
 
   function updateValue(name: string, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -2626,17 +2617,18 @@ function MovementPage() {
                 </button>
               </div>
             )}
-            {availableBalance !== null && currentBalanceRequest?.status === "success" && (
-              <div className="field-hint movement-hint">
-                {kind === "adjustment"
-                  ? "Saldo actual"
-                  : kind === "expense"
-                    ? "Saldo disponible"
-                    : "Saldo disponible en la cuenta de origen"}
-                : {originBalanceFormat.format(availableBalance)}{" "}
-                {currentBalanceRequest.currencyCode}
-              </div>
-            )}
+            {availableBalance !== null &&
+              currentBalanceRequest?.status === "success" && (
+                <div className="field-hint movement-hint">
+                  {kind === "adjustment"
+                    ? "Saldo actual"
+                    : kind === "expense"
+                      ? "Saldo disponible"
+                      : "Saldo disponible en la cuenta de origen"}
+                  : {originBalanceFormat.format(availableBalance)}{" "}
+                  {currentBalanceRequest.currencyCode}
+                </div>
+              )}
             {isInsufficientBalance &&
               availableBalance !== null &&
               currentBalanceRequest?.status === "success" && (
@@ -2880,9 +2872,7 @@ function AccountMovementsPage() {
 
   const movementRequestKey = `${selectedAccountId}:${movementsRetryKey}`;
   const currentMovementRequest =
-    movementRequest?.requestKey === movementRequestKey
-      ? movementRequest
-      : null;
+    movementRequest?.requestKey === movementRequestKey ? movementRequest : null;
   const movements =
     currentMovementRequest?.status === "success"
       ? currentMovementRequest.movements
@@ -2897,8 +2887,11 @@ function AccountMovementsPage() {
   );
   const movementTypes = useMemo(
     () =>
-      [...new Set((movements ?? []).map(({ movementType }) => movementType.name))]
-        .sort((left, right) => left.localeCompare(right, "es")),
+      [
+        ...new Set(
+          (movements ?? []).map(({ movementType }) => movementType.name),
+        ),
+      ].sort((left, right) => left.localeCompare(right, "es")),
     [movements],
   );
 
@@ -2943,9 +2936,13 @@ function AccountMovementsPage() {
             if (sort.field === "detail") return movementDetail(movement);
             return movement.expense?.category.name ?? "";
           };
-          comparison = valueForField(left).localeCompare(valueForField(right), "es", {
-            sensitivity: "base",
-          });
+          comparison = valueForField(left).localeCompare(
+            valueForField(right),
+            "es",
+            {
+              sensitivity: "base",
+            },
+          );
         }
         return sort.direction === "asc" ? comparison : -comparison;
       });
@@ -2953,7 +2950,8 @@ function AccountMovementsPage() {
 
   const activeFilters = Object.values(filters).some(Boolean);
   const isLoadingAccounts = accounts === null && !accountsError;
-  const isLoadingMovements = selectedAccountId !== "" && !currentMovementRequest;
+  const isLoadingMovements =
+    selectedAccountId !== "" && !currentMovementRequest;
 
   function updateFilter(name: keyof typeof filters, value: string) {
     setFilters((current) => ({ ...current, [name]: value }));
@@ -3136,9 +3134,7 @@ function AccountMovementsPage() {
               <span>{movementsError}</span>
               <button
                 className="movement-retry-button"
-                onClick={() =>
-                  setMovementsRetryKey((key) => key + 1)
-                }
+                onClick={() => setMovementsRetryKey((key) => key + 1)}
                 type="button"
               >
                 Reintentar
@@ -3315,9 +3311,7 @@ function AccountMovementsPage() {
                     <tr key={movement.id}>
                       <td>
                         {Number.isFinite(new Date(movement.date).getTime())
-                          ? dashboardDateFormat.format(
-                              new Date(movement.date),
-                            )
+                          ? dashboardDateFormat.format(new Date(movement.date))
                           : "Fecha inválida"}
                       </td>
                       <td>{movement.movementType.name}</td>
