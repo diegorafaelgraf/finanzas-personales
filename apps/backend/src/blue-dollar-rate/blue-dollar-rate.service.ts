@@ -3,8 +3,10 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isCurrentArgentinaDate } from '../common/argentina-date';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateBlueDollarRateDto } from './dto/create-blue-dollar-rate.dto';
+import { UpdateBlueDollarRateDto } from './dto/update-blue-dollar-rate.dto';
 
 @Injectable()
 export class BlueDollarRateService {
@@ -43,6 +45,29 @@ export class BlueDollarRateService {
 
     return this.prisma.blueDollarRate.create({
       data: { date, usdArsBuy },
+    });
+  }
+
+  async update(id: string, dto: UpdateBlueDollarRateDto) {
+    const usdArsBuy = dto?.usdArsBuy;
+    if (
+      typeof usdArsBuy !== 'number' ||
+      !Number.isFinite(usdArsBuy) ||
+      usdArsBuy <= 0
+    ) {
+      throw new BadRequestException('Buy rate must be a positive number');
+    }
+
+    const rate = await this.findById(id);
+    if (!isCurrentArgentinaDate(rate.date)) {
+      throw new BadRequestException(
+        'Only the current day blue dollar rate can be updated',
+      );
+    }
+
+    return this.prisma.blueDollarRate.update({
+      where: { id },
+      data: { usdArsBuy },
     });
   }
 

@@ -17,6 +17,7 @@ type EntityKey =
 
 type PageKey =
   | "dashboard"
+  | "reports"
   | "administration"
   | "movements"
   | "account-movements"
@@ -253,7 +254,15 @@ type AllAccountBalances = {
   totals: { ars: number; usd: number };
 };
 
+type MonthlyBalancePoint = {
+  month: string;
+  ars: number | null;
+  usd: number | null;
+  missingRates: string[];
+};
+
 type BlueDollarRate = {
+  id: string;
   date: string;
   usdArsBuy: number;
 };
@@ -273,6 +282,15 @@ const dashboardDateFormat = new Intl.DateTimeFormat("es-AR", {
 const quoteDateFormat = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "medium",
   timeZone: "UTC",
+});
+const reportMonthFormat = new Intl.DateTimeFormat("es-AR", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const reportCompactAmountFormat = new Intl.NumberFormat("es-AR", {
+  notation: "compact",
+  maximumFractionDigits: 1,
 });
 
 type QuoteFreshnessState =
@@ -393,8 +411,358 @@ function getLocalDateInputValue() {
   ].join("-");
 }
 
+function getArgentinaDateInputValue() {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "America/Argentina/Buenos_Aires",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(new Date());
+  const part = (type: "year" | "month" | "day") =>
+    parts.find((item) => item.type === type)?.value ?? "";
+
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
 function formatOriginBalance(account: FinancialAccountBalance) {
   return `${originBalanceFormat.format(account.balance)} ${account.currency.code}`;
+}
+
+function reportMonthDate(month: string) {
+  return new Date(`${month}-01T00:00:00.000Z`);
+}
+
+function formatReportAmount(amount: number | null, currency: "ars" | "usd") {
+  if (amount === null) return "—";
+  const prefix = currency === "ars" ? "$" : "U$S";
+  return `${prefix} ${formatDashboardAmount(amount)}`;
+}
+
+function MonthlyVariationCell({
+  current,
+  previous,
+  currency,
+}: {
+  current: number | null;
+  previous: number | null;
+  currency: "ars" | "usd";
+}) {
+  if (current === null || previous === null) {
+    return (
+      <span className="report-variation report-variation-unavailable">—</span>
+    );
+  }
+
+  const difference = current - previous;
+  const percentage =
+    previous === 0 ? null : (difference / Math.abs(previous)) * 100;
+  const direction =
+    difference > 0 ? "positive" : difference < 0 ? "negative" : "neutral";
+  const sign = difference > 0 ? "+" : difference < 0 ? "−" : "";
+  const formattedPercentage =
+    percentage === null
+      ? "—"
+      : `${sign}${dashboardNumberFormat.format(Math.abs(percentage))}%`;
+
+  return (
+    <span className={`report-variation report-variation-${direction}`}>
+      <strong>
+        {sign}
+        {formatReportAmount(Math.abs(difference), currency)}
+      </strong>
+      <small>{formattedPercentage}</small>
+    </span>
+  );
+}
+
+function MonthlyBalanceChart({
+  points,
+  currency,
+}: {
+  points: MonthlyBalancePoint[];
+  currency: "ars" | "usd";
+}) {
+  const width = 760;
+  const height = 280;
+  const padding = { top: 24, right: 24, bottom: 56, left: 76 };
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
+  const values = points
+    .map((point) => point[currency])
+    .filter((value): value is number => value !== null);
+  const maxValue = Math.max(...values, 1);
+  const pointsSpan = Math.min(chartWidth, (points.length - 1) * 70);
+  const xForPoint = (index: number) =>
+    padding.left +
+    (points.length === 1 ? 0 : (index / (points.length - 1)) * pointsSpan);
+  const linePath = points
+    .map((point, index) => {
+      const value = point[currency];
+      if (value === null) return "";
+      const x = xForPoint(index);
+      const y = padding.top + (1 - value / maxValue) * chartHeight;
+      const previousHasValue =
+        index > 0 && points[index - 1][currency] !== null;
+      return `${previousHasValue ? "L" : "M"} ${x} ${y}`;
+    })
+    .filter(Boolean)
+    .join(" ");
+  const labelInterval = Math.max(1, Math.ceil(points.length / 6));
+
+  return (
+    <article className="report-chart-card panel">
+      <div className="panel-heading">
+        <div>
+          <div className="panel-kicker">EVOLUCIÓN MENSUAL</div>
+          <h2>{currency === "ars" ? "En pesos" : "En dólares"}</h2>
+        </div>
+      </div>
+      {values.length === 0 ? (
+        <p className="report-chart-empty">
+          No hay valores disponibles por falta de cotizaciones para estos
+          cierres.
+        </p>
+      ) : (
+        <div className="report-chart-scroll">
+          <svg
+            aria-label={`Evolución mensual de saldos en ${currency === "ars" ? "pesos" : "dólares"}`}
+            className="report-chart"
+            role="img"
+            viewBox={`0 0 ${width} ${height}`}
+          >
+            {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+              const y = padding.top + (1 - fraction) * chartHeight;
+              const amount = maxValue * fraction;
+              return (
+                <g key={fraction}>
+                  <line
+                    className="report-chart-gridline"
+                    x1={padding.left}
+                    x2={width - padding.right}
+                    y1={y}
+                    y2={y}
+                  />
+                  <text
+                    className="report-chart-axis-label"
+                    textAnchor="end"
+                    x={padding.left - 10}
+                    y={y + 4}
+                  >
+                    {currency === "ars" ? "$" : "U$S"}{" "}
+                    {reportCompactAmountFormat.format(amount)}
+                  </text>
+                </g>
+              );
+            })}
+            <path className="report-chart-line" d={linePath} />
+            {points.map((point, index) => {
+              const value = point[currency];
+              if (value === null) return null;
+              const x = xForPoint(index);
+              const y = padding.top + (1 - value / maxValue) * chartHeight;
+              const monthLabel = reportMonthFormat.format(
+                reportMonthDate(point.month),
+              );
+              return (
+                <g key={point.month}>
+                  <circle className="report-chart-point" cx={x} cy={y} r={4}>
+                    <title>
+                      {monthLabel}: {formatReportAmount(value, currency)}
+                    </title>
+                  </circle>
+                  {(index % labelInterval === 0 ||
+                    index === points.length - 1) && (
+                    <text
+                      className="report-chart-axis-label"
+                      textAnchor="middle"
+                      x={x}
+                      y={height - 20}
+                    >
+                      {monthLabel}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function MonthlyBalancesReport() {
+  const [points, setPoints] = useState<MonthlyBalancePoint[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadReport() {
+      setIsLoading(true);
+      try {
+        const result = await request<{ points: MonthlyBalancePoint[] }>(
+          "financial-account/reports/monthly-balances",
+        );
+        if (!cancelled) {
+          setPoints(result.points);
+          setError(null);
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "No se pudo cargar la evolución mensual de saldos.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    void loadReport();
+    return () => {
+      cancelled = true;
+    };
+  }, [retryKey]);
+
+  return (
+    <>
+      <section className="page-heading report-heading">
+        <div>
+          <div className="eyebrow">REPORTES</div>
+          <h1>Evolución Mensual de Saldos</h1>
+          <p>Consulta el valor de tus cuentas al cierre de cada mes.</p>
+        </div>
+        <span className="record-count">CIERRES MENSUALES</span>
+      </section>
+
+      <div className="dashboard-rate-note report-note">
+        <span className="note-icon" aria-hidden="true">
+          i
+        </span>
+        <span>
+          Se incluyen meses completos hasta el mes anterior. Los saldos se
+          calculan con los movimientos registrados hasta el último día de cada
+          mes y se convierten usando las últimas cotizaciones disponibles a esa
+          fecha. Si falta una cotización, el valor correspondiente se muestra
+          como no disponible.
+        </span>
+      </div>
+
+      {error && (
+        <div className="alert alert-error dashboard-error" role="alert">
+          <span className="alert-icon">!</span>
+          <span>{error}</span>
+          <button
+            className="dashboard-retry"
+            onClick={() => setRetryKey((key) => key + 1)}
+            type="button"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="report-state panel" role="status">
+          <span className="spinner" />
+          Calculando cierres mensuales...
+        </div>
+      ) : points.length === 0 && !error ? (
+        <div className="report-state panel">
+          Todavía no hay movimientos de meses cerrados para mostrar.
+        </div>
+      ) : (
+        <>
+          <section
+            className="report-chart-grid"
+            aria-label="Gráficos de saldos"
+          >
+            <MonthlyBalanceChart currency="ars" points={points} />
+            <MonthlyBalanceChart currency="usd" points={points} />
+          </section>
+
+          <section className="report-table-panel panel">
+            <div className="panel-heading">
+              <div>
+                <div className="panel-kicker">DETALLE</div>
+                <h2>Cierres por mes</h2>
+                <p>Saldos totales y variación respecto del mes anterior.</p>
+              </div>
+              <span className="record-count">{points.length} meses</span>
+            </div>
+            <div className="table-scroll">
+              <table className="report-table">
+                <thead>
+                  <tr>
+                    <th>Mes de cierre</th>
+                    <th>Saldo en pesos</th>
+                    <th>Variación pesos</th>
+                    <th>Saldo en dólares</th>
+                    <th>Variación dólares</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {points.map((point, index) => {
+                    const previousPoint = points[index - 1];
+                    const missingRates =
+                      point.missingRates.length > 0
+                        ? `Falta cotización: ${point.missingRates.join(", ")}`
+                        : undefined;
+                    return (
+                      <tr key={point.month}>
+                        <td>
+                          {reportMonthFormat.format(
+                            reportMonthDate(point.month),
+                          )}
+                        </td>
+                        <td
+                          className="report-table-amount"
+                          title={missingRates}
+                        >
+                          {formatReportAmount(point.ars, "ars")}
+                          {point.ars === null && missingRates && (
+                            <small>{missingRates}</small>
+                          )}
+                        </td>
+                        <td className="report-table-variation">
+                          <MonthlyVariationCell
+                            current={point.ars}
+                            currency="ars"
+                            previous={previousPoint?.ars ?? null}
+                          />
+                        </td>
+                        <td
+                          className="report-table-amount"
+                          title={missingRates}
+                        >
+                          {formatReportAmount(point.usd, "usd")}
+                          {point.usd === null && missingRates && (
+                            <small>{missingRates}</small>
+                          )}
+                        </td>
+                        <td className="report-table-variation">
+                          <MonthlyVariationCell
+                            current={point.usd}
+                            currency="usd"
+                            previous={previousPoint?.usd ?? null}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  );
 }
 
 function Dashboard({
@@ -490,7 +858,10 @@ function Dashboard({
   return (
     <>
       {import.meta.env.DEV && (
-        <aside className="development-banner" aria-label="Entorno de desarrollo">
+        <aside
+          className="development-banner"
+          aria-label="Entorno de desarrollo"
+        >
           <span className="development-banner-label">DEVELOP</span>
           <span>Base de datos separada de la AppImage publicada.</span>
         </aside>
@@ -728,13 +1099,50 @@ function Dashboard({
 }
 
 function BlueDollarRatePage() {
-  const [date, setDate] = useState(getLocalDateInputValue);
+  const todayDate = getArgentinaDateInputValue();
+  const [date, setDate] = useState(todayDate);
   const [usdArsBuy, setUsdArsBuy] = useState("");
+  const [todayRate, setTodayRate] = useState<BlueDollarRate | null>(null);
+  const [isLoadingTodayRate, setIsLoadingTodayRate] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const isEditingTodayRate = date === todayDate && todayRate !== null;
 
-  async function addBlueDollarRate(event: FormEvent<HTMLFormElement>) {
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadTodayRate() {
+      setIsLoadingTodayRate(true);
+      setLoadError(null);
+      try {
+        const rates = await request<BlueDollarRate[]>("blue-dollar-rate");
+        if (cancelled) return;
+        const currentRate =
+          rates.find((rate) => rate.date.slice(0, 10) === todayDate) ?? null;
+        setTodayRate(currentRate);
+        if (currentRate) setUsdArsBuy(String(currentRate.usdArsBuy));
+      } catch (loadFailure) {
+        if (!cancelled) {
+          setLoadError(
+            loadFailure instanceof Error
+              ? loadFailure.message
+              : "No se pudo consultar la cotización del dólar blue de hoy.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoadingTodayRate(false);
+      }
+    }
+
+    void loadTodayRate();
+    return () => {
+      cancelled = true;
+    };
+  }, [todayDate]);
+
+  async function saveBlueDollarRate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const rate = Number(usdArsBuy);
     if (!Number.isFinite(rate) || rate <= 0) {
@@ -746,13 +1154,30 @@ function BlueDollarRatePage() {
     setError(null);
     setNotice(null);
     try {
-      await request<BlueDollarRate>("blue-dollar-rate", {
-        method: "POST",
-        body: JSON.stringify({ date, usdArsBuy: rate }),
-      });
-      setUsdArsBuy("");
-      setDate(getLocalDateInputValue());
-      setNotice("Se cargó la cotización del dólar blue.");
+      const rateToUpdate = date === todayDate ? todayRate : null;
+      const savedRate = await request<BlueDollarRate>(
+        rateToUpdate
+          ? `blue-dollar-rate/${rateToUpdate.id}`
+          : "blue-dollar-rate",
+        {
+          method: rateToUpdate ? "PATCH" : "POST",
+          body: JSON.stringify({ date, usdArsBuy: rate }),
+        },
+      );
+      if (date === todayDate) setTodayRate(savedRate);
+      setDate(todayDate);
+      setUsdArsBuy(
+        date === todayDate
+          ? String(savedRate.usdArsBuy)
+          : todayRate
+            ? String(todayRate.usdArsBuy)
+            : "",
+      );
+      setNotice(
+        rateToUpdate
+          ? "Se actualizó la cotización del dólar blue de hoy."
+          : "Se cargó la cotización del dólar blue.",
+      );
     } catch (saveError) {
       setError(
         saveError instanceof Error
@@ -784,8 +1209,12 @@ function BlueDollarRatePage() {
               U$S
             </div>
             <div>
-              <div className="panel-kicker">NUEVA COTIZACIÓN</div>
-              <h2>Cargar dólar blue</h2>
+              <div className="panel-kicker">
+                {isEditingTodayRate ? "COTIZACIÓN DE HOY" : "NUEVA COTIZACIÓN"}
+              </div>
+              <h2>
+                {isEditingTodayRate ? "Editar dólar blue" : "Cargar dólar blue"}
+              </h2>
             </div>
           </div>
           <p className="form-intro">
@@ -793,6 +1222,14 @@ function BlueDollarRatePage() {
             dólares.
           </p>
 
+          {loadError && (
+            <div className="alert alert-error" role="alert">
+              <span className="alert-icon">!</span>
+              <span>
+                No se pudo consultar la cotización de hoy: {loadError}
+              </span>
+            </div>
+          )}
           {error && (
             <div className="alert alert-error" role="alert">
               <span className="alert-icon">!</span>
@@ -808,7 +1245,7 @@ function BlueDollarRatePage() {
 
           <form
             className="admin-form"
-            onSubmit={(event) => void addBlueDollarRate(event)}
+            onSubmit={(event) => void saveBlueDollarRate(event)}
           >
             <label className="form-field">
               <span>
@@ -816,7 +1253,18 @@ function BlueDollarRatePage() {
                 <span className="required-mark"> *</span>
               </span>
               <input
-                onChange={(event) => setDate(event.target.value)}
+                disabled={isLoadingTodayRate}
+                onChange={(event) => {
+                  const nextDate = event.target.value;
+                  setDate(nextDate);
+                  setUsdArsBuy(
+                    nextDate === todayDate && todayRate
+                      ? String(todayRate.usdArsBuy)
+                      : "",
+                  );
+                  setError(null);
+                  setNotice(null);
+                }}
                 required
                 type="date"
                 value={date}
@@ -828,6 +1276,7 @@ function BlueDollarRatePage() {
                 <span className="required-mark"> *</span>
               </span>
               <input
+                disabled={isLoadingTodayRate || Boolean(loadError)}
                 min="0"
                 onChange={(event) => setUsdArsBuy(event.target.value)}
                 placeholder="Ej. 1450"
@@ -837,9 +1286,17 @@ function BlueDollarRatePage() {
                 value={usdArsBuy}
               />
             </label>
-            <button className="submit-button" disabled={isSaving} type="submit">
+            <button
+              className="submit-button"
+              disabled={isSaving || isLoadingTodayRate || Boolean(loadError)}
+              type="submit"
+            >
               {isSaving ? <span className="button-spinner" /> : <span>+</span>}
-              {isSaving ? "Guardando..." : "Guardar cotización"}
+              {isSaving
+                ? "Guardando..."
+                : isEditingTodayRate
+                  ? "Actualizar cotización"
+                  : "Guardar cotización"}
             </button>
           </form>
 
@@ -847,7 +1304,10 @@ function BlueDollarRatePage() {
             <span className="note-icon" aria-hidden="true">
               i
             </span>
-            <span>Debe ingresarse una cotización positiva.</span>
+            <span>
+              Debe ingresarse una cotización positiva. Solo se puede editar la
+              cotización del día actual.
+            </span>
           </div>
         </aside>
       </section>
@@ -859,7 +1319,8 @@ function DollarCurrencyQuotesPage() {
   const [currencies, setCurrencies] = useState<DollarQuoteCurrency[]>([]);
   const [quotes, setQuotes] = useState<DollarCurrencyQuote[]>([]);
   const [currencyId, setCurrencyId] = useState("");
-  const [date, setDate] = useState(getLocalDateInputValue);
+  const todayDate = getArgentinaDateInputValue();
+  const [date, setDate] = useState(todayDate);
   const [usdValue, setUsdValue] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -923,10 +1384,13 @@ function DollarCurrencyQuotesPage() {
   const selectedCurrency = currencies.find(
     (currency) => currency.id === currencyId,
   );
-  const duplicateQuote = quotes.some(
+  const selectedDateQuote = quotes.find(
     (quote) =>
       quote.currencyId === currencyId && quote.date.slice(0, 10) === date,
   );
+  const quoteToUpdate =
+    date === todayDate && selectedDateQuote ? selectedDateQuote : null;
+  const duplicateQuote = Boolean(selectedDateQuote && !quoteToUpdate);
 
   async function addQuote(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -949,22 +1413,35 @@ function DollarCurrencyQuotesPage() {
     setNotice(null);
     try {
       const quote = await request<DollarCurrencyQuote>(
-        "dollar-currency-quote",
+        quoteToUpdate
+          ? `dollar-currency-quote/${quoteToUpdate.id}`
+          : "dollar-currency-quote",
         {
-          method: "POST",
+          method: quoteToUpdate ? "PATCH" : "POST",
           body: JSON.stringify({ currencyId, date, usdValue: value }),
         },
       );
-      setQuotes((current) =>
-        [quote, ...current].sort(
+      setQuotes((current) => {
+        const updatedQuotes = quoteToUpdate
+          ? current.map((currentQuote) =>
+              currentQuote.id === quote.id ? quote : currentQuote,
+            )
+          : [quote, ...current];
+        return updatedQuotes.sort(
           (left, right) =>
             new Date(right.date).getTime() - new Date(left.date).getTime(),
-        ),
-      );
-      setCurrencyId("");
-      setUsdValue("");
+        );
+      });
+      if (!quoteToUpdate) {
+        setCurrencyId("");
+        setUsdValue("");
+      } else {
+        setUsdValue(String(quote.usdValue));
+      }
       setNotice(
-        `Se cargó la cotización USD para ${selectedCurrency.code}.`,
+        quoteToUpdate
+          ? `Se actualizó la cotización USD de hoy para ${selectedCurrency.code}.`
+          : `Se cargó la cotización USD para ${selectedCurrency.code}.`,
       );
     } catch (saveError) {
       setError(
@@ -984,8 +1461,8 @@ function DollarCurrencyQuotesPage() {
           <div className="eyebrow">COTIZACIONES</div>
           <h1>Cotizaciones USD de activos</h1>
           <p>
-            Registra el valor en dólares de una unidad de cada activo financiero.
-            ARS y USD usan sus propias reglas de conversión.
+            Registra el valor en dólares de una unidad de cada activo
+            financiero. ARS y USD usan sus propias reglas de conversión.
           </p>
         </div>
       </section>
@@ -997,8 +1474,14 @@ function DollarCurrencyQuotesPage() {
               USD
             </div>
             <div>
-              <div className="panel-kicker">NUEVA COTIZACIÓN</div>
-              <h2>Cargar valor por unidad</h2>
+              <div className="panel-kicker">
+                {quoteToUpdate ? "COTIZACIÓN DE HOY" : "NUEVA COTIZACIÓN"}
+              </div>
+              <h2>
+                {quoteToUpdate
+                  ? "Editar valor por unidad"
+                  : "Cargar valor por unidad"}
+              </h2>
             </div>
           </div>
           <p className="form-intro">
@@ -1019,7 +1502,10 @@ function DollarCurrencyQuotesPage() {
             </div>
           )}
 
-          <form className="admin-form" onSubmit={(event) => void addQuote(event)}>
+          <form
+            className="admin-form"
+            onSubmit={(event) => void addQuote(event)}
+          >
             <label className="form-field">
               <span>
                 Activo financiero<span className="required-mark"> *</span>
@@ -1027,7 +1513,18 @@ function DollarCurrencyQuotesPage() {
               <select
                 disabled={isLoading || currencies.length === 0}
                 onChange={(event) => {
-                  setCurrencyId(event.target.value);
+                  const nextCurrencyId = event.target.value;
+                  setCurrencyId(nextCurrencyId);
+                  const matchingQuote = quotes.find(
+                    (quote) =>
+                      quote.currencyId === nextCurrencyId &&
+                      quote.date.slice(0, 10) === date,
+                  );
+                  setUsdValue(
+                    matchingQuote && date === todayDate
+                      ? String(matchingQuote.usdValue)
+                      : "",
+                  );
                   setError(null);
                   setNotice(null);
                 }}
@@ -1053,7 +1550,22 @@ function DollarCurrencyQuotesPage() {
                 Fecha de vigencia<span className="required-mark"> *</span>
               </span>
               <input
-                onChange={(event) => setDate(event.target.value)}
+                onChange={(event) => {
+                  const nextDate = event.target.value;
+                  setDate(nextDate);
+                  const matchingQuote = quotes.find(
+                    (quote) =>
+                      quote.currencyId === currencyId &&
+                      quote.date.slice(0, 10) === nextDate,
+                  );
+                  setUsdValue(
+                    matchingQuote && nextDate === todayDate
+                      ? String(matchingQuote.usdValue)
+                      : "",
+                  );
+                  setError(null);
+                  setNotice(null);
+                }}
                 required
                 type="date"
                 value={date}
@@ -1076,7 +1588,8 @@ function DollarCurrencyQuotesPage() {
             </label>
             {duplicateQuote && (
               <div className="field-hint">
-                Ya hay una cotización para este activo en esa fecha.
+                Ya hay una cotización para este activo en esa fecha. Solo se
+                pueden editar cotizaciones del día actual.
               </div>
             )}
             {currencies.length === 0 && !isLoading && !loadError && (
@@ -1096,7 +1609,11 @@ function DollarCurrencyQuotesPage() {
               type="submit"
             >
               {isSaving ? <span className="button-spinner" /> : <span>+</span>}
-              {isSaving ? "Guardando..." : "Guardar cotización"}
+              {isSaving
+                ? "Guardando..."
+                : quoteToUpdate
+                  ? "Actualizar cotización"
+                  : "Guardar cotización"}
             </button>
           </form>
 
@@ -1104,7 +1621,10 @@ function DollarCurrencyQuotesPage() {
             <span className="note-icon" aria-hidden="true">
               i
             </span>
-            <span>La cotización debe ser positiva y única por activo y fecha.</span>
+            <span>
+              La cotización debe ser positiva. Solo se puede editar la del día
+              actual.
+            </span>
           </div>
         </aside>
 
@@ -1113,10 +1633,13 @@ function DollarCurrencyQuotesPage() {
             <div>
               <div className="panel-kicker">ESTADO</div>
               <h2>Última cotización por activo</h2>
-              <p>Se muestra el valor más reciente registrado para cada activo.</p>
+              <p>
+                Se muestra el valor más reciente registrado para cada activo.
+              </p>
             </div>
             <div className="record-count">
-              {currencies.length} {currencies.length === 1 ? "activo" : "activos"}
+              {currencies.length}{" "}
+              {currencies.length === 1 ? "activo" : "activos"}
             </div>
           </div>
 
@@ -1150,31 +1673,37 @@ function DollarCurrencyQuotesPage() {
                   <th>Valor por unidad</th>
                   <th>Fecha</th>
                   <th>Estado</th>
+                  <th>Acción</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
                   <tr>
-                    <td className="table-state" colSpan={4}>
+                    <td className="table-state" colSpan={5}>
                       <span className="spinner" />
                       Cargando cotizaciones...
                     </td>
                   </tr>
                 ) : loadError ? (
                   <tr>
-                    <td className="table-state empty-state" colSpan={4}>
+                    <td className="table-state empty-state" colSpan={5}>
                       No se pudieron cargar las cotizaciones.
                     </td>
                   </tr>
                 ) : currencies.length === 0 ? (
                   <tr>
-                    <td className="table-state empty-state" colSpan={4}>
+                    <td className="table-state empty-state" colSpan={5}>
                       No hay activos que requieran una cotización USD manual.
                     </td>
                   </tr>
                 ) : (
                   currencies.map((currency) => {
                     const quote = latestQuotes.get(currency.id);
+                    const currentDayQuote = quotes.find(
+                      (item) =>
+                        item.currencyId === currency.id &&
+                        item.date.slice(0, 10) === todayDate,
+                    );
                     return (
                       <tr key={currency.id}>
                         <td>
@@ -1196,6 +1725,29 @@ function DollarCurrencyQuotesPage() {
                             freshDays={1}
                             warningDays={7}
                           />
+                        </td>
+                        <td>
+                          {currentDayQuote && (
+                            <button
+                              aria-label={`Editar cotización de ${currency.code}`}
+                              className="edit-button"
+                              disabled={isSaving}
+                              onClick={() => {
+                                setCurrencyId(currency.id);
+                                setDate(todayDate);
+                                setUsdValue(String(currentDayQuote.usdValue));
+                                setError(null);
+                                setNotice(null);
+                              }}
+                              title="Editar cotización de hoy"
+                              type="button"
+                            >
+                              <svg viewBox="0 0 20 20" aria-hidden="true">
+                                <path d="m13.8 3.2 3 3-9.5 9.5-4 .9.9-4z" />
+                                <path d="m11.9 5.1 3 3" />
+                              </svg>
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -1311,14 +1863,8 @@ const movementKinds: {
   label: string;
   description: string;
 }[] = [
-  { value: "expense", 
-    label: "Gasto", 
-    description: "Registrar un egreso" 
-  },
-  { value: "income", 
-    label: "Ingreso", 
-    description: "Registrar un ingreso" 
-  },
+  { value: "expense", label: "Gasto", description: "Registrar un egreso" },
+  { value: "income", label: "Ingreso", description: "Registrar un ingreso" },
   {
     value: "adjustment",
     label: "Ajuste",
@@ -1329,10 +1875,7 @@ const movementKinds: {
     label: "Transferencia",
     description: "Mover entre cuentas",
   },
-  { value: "sale", 
-    label: "Venta", 
-    description: "Vender un activo" 
-  },
+  { value: "sale", label: "Venta", description: "Vender un activo" },
 ];
 
 function localDateTimeValue() {
@@ -1434,10 +1977,7 @@ function MovementPage() {
       kind === "income"
         ? (values.description ?? "").trim()
         : (values.name ?? "").trim();
-    if (
-      (kind !== "expense" && kind !== "income") ||
-      query.length < 2
-    ) {
+    if ((kind !== "expense" && kind !== "income") || query.length < 2) {
       setDescriptionSuggestions([]);
       setIsSearchingDescriptionSuggestions(false);
       setDescriptionSuggestionError(null);
@@ -1590,13 +2130,13 @@ function MovementPage() {
       (sourceAccount !== undefined &&
         destinationAccounts.some(
           (account) => account.id === values.destinationFinancialAccountId,
-          ))) &&
+        ))) &&
     (!requiresBalanceValidation ||
       balanceAccountId === "" ||
       (!isLoadingBalance &&
-          !balanceError &&
-          availableBalance !== null &&
-          !isInsufficientBalance));
+        !balanceError &&
+        availableBalance !== null &&
+        !isInsufficientBalance));
 
   function updateValue(name: string, value: string) {
     setValues((current) => ({ ...current, [name]: value }));
@@ -2077,17 +2617,18 @@ function MovementPage() {
                 </button>
               </div>
             )}
-            {availableBalance !== null && currentBalanceRequest?.status === "success" && (
-              <div className="field-hint movement-hint">
-                {kind === "adjustment"
-                  ? "Saldo actual"
-                  : kind === "expense"
-                    ? "Saldo disponible"
-                    : "Saldo disponible en la cuenta de origen"}
-                : {originBalanceFormat.format(availableBalance)}{" "}
-                {currentBalanceRequest.currencyCode}
-              </div>
-            )}
+            {availableBalance !== null &&
+              currentBalanceRequest?.status === "success" && (
+                <div className="field-hint movement-hint">
+                  {kind === "adjustment"
+                    ? "Saldo actual"
+                    : kind === "expense"
+                      ? "Saldo disponible"
+                      : "Saldo disponible en la cuenta de origen"}
+                  : {originBalanceFormat.format(availableBalance)}{" "}
+                  {currentBalanceRequest.currencyCode}
+                </div>
+              )}
             {isInsufficientBalance &&
               availableBalance !== null &&
               currentBalanceRequest?.status === "success" && (
@@ -2331,9 +2872,7 @@ function AccountMovementsPage() {
 
   const movementRequestKey = `${selectedAccountId}:${movementsRetryKey}`;
   const currentMovementRequest =
-    movementRequest?.requestKey === movementRequestKey
-      ? movementRequest
-      : null;
+    movementRequest?.requestKey === movementRequestKey ? movementRequest : null;
   const movements =
     currentMovementRequest?.status === "success"
       ? currentMovementRequest.movements
@@ -2348,8 +2887,11 @@ function AccountMovementsPage() {
   );
   const movementTypes = useMemo(
     () =>
-      [...new Set((movements ?? []).map(({ movementType }) => movementType.name))]
-        .sort((left, right) => left.localeCompare(right, "es")),
+      [
+        ...new Set(
+          (movements ?? []).map(({ movementType }) => movementType.name),
+        ),
+      ].sort((left, right) => left.localeCompare(right, "es")),
     [movements],
   );
 
@@ -2394,9 +2936,13 @@ function AccountMovementsPage() {
             if (sort.field === "detail") return movementDetail(movement);
             return movement.expense?.category.name ?? "";
           };
-          comparison = valueForField(left).localeCompare(valueForField(right), "es", {
-            sensitivity: "base",
-          });
+          comparison = valueForField(left).localeCompare(
+            valueForField(right),
+            "es",
+            {
+              sensitivity: "base",
+            },
+          );
         }
         return sort.direction === "asc" ? comparison : -comparison;
       });
@@ -2404,7 +2950,8 @@ function AccountMovementsPage() {
 
   const activeFilters = Object.values(filters).some(Boolean);
   const isLoadingAccounts = accounts === null && !accountsError;
-  const isLoadingMovements = selectedAccountId !== "" && !currentMovementRequest;
+  const isLoadingMovements =
+    selectedAccountId !== "" && !currentMovementRequest;
 
   function updateFilter(name: keyof typeof filters, value: string) {
     setFilters((current) => ({ ...current, [name]: value }));
@@ -2587,9 +3134,7 @@ function AccountMovementsPage() {
               <span>{movementsError}</span>
               <button
                 className="movement-retry-button"
-                onClick={() =>
-                  setMovementsRetryKey((key) => key + 1)
-                }
+                onClick={() => setMovementsRetryKey((key) => key + 1)}
                 type="button"
               >
                 Reintentar
@@ -2766,9 +3311,7 @@ function AccountMovementsPage() {
                     <tr key={movement.id}>
                       <td>
                         {Number.isFinite(new Date(movement.date).getTime())
-                          ? dashboardDateFormat.format(
-                              new Date(movement.date),
-                            )
+                          ? dashboardDateFormat.format(new Date(movement.date))
                           : "Fecha inválida"}
                       </td>
                       <td>{movement.movementType.name}</td>
@@ -2846,6 +3389,7 @@ function AccountMovementsPage() {
 
 function App() {
   const [activePage, setActivePage] = useState<PageKey>("dashboard");
+  const [isReportsExpanded, setIsReportsExpanded] = useState(true);
   const [isAdministrationExpanded, setIsAdministrationExpanded] =
     useState(true);
   const [activeEntity, setActiveEntity] = useState<EntityKey>("account-holder");
@@ -2963,6 +3507,12 @@ function App() {
 
   function selectDashboard() {
     setActivePage("dashboard");
+    setError(null);
+    setNotice(null);
+  }
+
+  function selectMonthlyBalancesReport() {
+    setActivePage("reports");
     setError(null);
     setNotice(null);
   }
@@ -3226,6 +3776,42 @@ function App() {
             )}
           </button>
           <button
+            aria-controls="reports-menu"
+            aria-expanded={isReportsExpanded}
+            className={`nav-heading${activePage === "reports" ? " nav-heading-active" : ""}`}
+            onClick={() => setIsReportsExpanded((expanded) => !expanded)}
+            type="button"
+          >
+            <span className="nav-heading-icon" aria-hidden="true">
+              RP
+            </span>
+            <span>Reportes</span>
+            <span
+              className={`nav-heading-chevron${isReportsExpanded ? " expanded" : ""}`}
+              aria-hidden="true"
+            >
+              ⌄
+            </span>
+          </button>
+          {isReportsExpanded && (
+            <div className="reports-submenu" id="reports-menu">
+              <button
+                aria-current={activePage === "reports" ? "page" : undefined}
+                className={`nav-item${activePage === "reports" ? " active" : ""}`}
+                onClick={selectMonthlyBalancesReport}
+                type="button"
+              >
+                <span className="nav-item-icon" aria-hidden="true">
+                  EV
+                </span>
+                <span>Evolución Mensual de Saldos</span>
+                {activePage === "reports" && (
+                  <span className="nav-active-mark" />
+                )}
+              </button>
+            </div>
+          )}
+          <button
             aria-controls="administration-menu"
             aria-expanded={isAdministrationExpanded}
             className={`nav-heading${activePage === "administration" || activePage === "blue-dollar-rate" || activePage === "dollar-currency-quotes" ? " nav-heading-active" : ""}`}
@@ -3310,15 +3896,17 @@ function App() {
             <strong>
               {activePage === "dashboard"
                 ? "Inicio"
-                : activePage === "movements"
-                  ? "Movimientos"
-                  : activePage === "account-movements"
-                    ? "Movimientos por cuenta"
-                    : activePage === "blue-dollar-rate"
-                      ? "Cotización dólar blue"
-                      : activePage === "dollar-currency-quotes"
-                        ? "Cotización USD de activos"
-                        : "Administración"}
+                : activePage === "reports"
+                  ? "Evolución Mensual de Saldos"
+                  : activePage === "movements"
+                    ? "Movimientos"
+                    : activePage === "account-movements"
+                      ? "Movimientos por cuenta"
+                      : activePage === "blue-dollar-rate"
+                        ? "Cotización dólar blue"
+                        : activePage === "dollar-currency-quotes"
+                          ? "Cotización USD de activos"
+                          : "Administración"}
             </strong>
           </div>
         </header>
@@ -3326,6 +3914,8 @@ function App() {
         <div className="page-content">
           {activePage === "dashboard" ? (
             <Dashboard onAddBlueDollarRate={selectBlueDollarRate} />
+          ) : activePage === "reports" ? (
+            <MonthlyBalancesReport />
           ) : activePage === "movements" ? (
             <MovementPage />
           ) : activePage === "account-movements" ? (

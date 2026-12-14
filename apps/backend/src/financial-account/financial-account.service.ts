@@ -219,6 +219,190 @@ export class FinancialAccountService {
     };
   }
 
+  async getMonthlyBalances() {
+    const currentMonthStart = this.getArgentinaMonthStart(new Date());
+    const accounts = await this.prisma.financialAccount.findMany({
+      select: {
+        id: true,
+        currency: { select: { id: true, code: true } },
+      },
+    });
+
+    if (accounts.length === 0) return { points: [] };
+
+    const [movements, blueDollarRates] = await Promise.all([
+      this.prisma.movement.findMany({
+        where: { date: { lt: currentMonthStart } },
+        select: { financialAccountId: true, date: true, amount: true },
+        orderBy: { date: 'asc' },
+      }),
+      this.prisma.blueDollarRate.findMany({
+        where: { date: { lt: currentMonthStart } },
+        select: { date: true, usdArsBuy: true },
+        orderBy: { date: 'asc' },
+      }),
+    ]);
+
+    if (movements.length === 0) return { points: [] };
+
+    const foreignCurrencyIds = [
+      ...new Set(
+        accounts
+          .filter(
+            ({ currency }) =>
+              !['ARS', 'USD'].includes(currency.code.toUpperCase()),
+          )
+          .map(({ currency }) => currency.id),
+      ),
+    ];
+    const currencyQuotes =
+      foreignCurrencyIds.length === 0
+        ? []
+        : await this.prisma.dollarCurrencyQuote.findMany({
+            where: {
+              currencyId: { in: foreignCurrencyIds },
+              date: { lt: currentMonthStart },
+            },
+            select: { currencyId: true, date: true, usdValue: true },
+            orderBy: { date: 'asc' },
+          });
+
+    if (
+      blueDollarRates.some(
+        ({ usdArsBuy }) => !Number.isFinite(usdArsBuy) || usdArsBuy <= 0,
+      )
+    ) {
+      throw new InternalServerErrorException('A USD/ARS quote is invalid');
+    }
+    if (
+      currencyQuotes.some(
+        ({ usdValue }) => !Number.isFinite(usdValue) || usdValue <= 0,
+      )
+    ) {
+      throw new InternalServerErrorException('A currency USD quote is invalid');
+    }
+
+    const balances = new Map(accounts.map(({ id }) => [id, 0]));
+    const latestCurrencyQuotes = new Map<
+      string,
+      { date: Date; usdValue: number }
+    >();
+    const points: {
+      month: string;
+      ars: number | null;
+      usd: number | null;
+      missingRates: string[];
+    }[] = [];
+    let movementIndex = 0;
+    let blueDollarRateIndex = 0;
+    let currencyQuoteIndex = 0;
+    let latestBlueDollarRate: { date: Date; usdArsBuy: number } | null = null;
+    let monthStart = this.getArgentinaMonthStart(movements[0].date);
+
+    while (monthStart < currentMonthStart) {
+      const nextMonthStart = this.getNextArgentinaMonthStart(monthStart);
+      while (
+        movementIndex < movements.length &&
+        movements[movementIndex].date < nextMonthStart
+      ) {
+        const movement = movements[movementIndex];
+        balances.set(
+          movement.financialAccountId,
+          (balances.get(movement.financialAccountId) ?? 0) + movement.amount,
+        );
+        movementIndex += 1;
+      }
+
+      while (
+        blueDollarRateIndex < blueDollarRates.length &&
+        blueDollarRates[blueDollarRateIndex].date < nextMonthStart
+      ) {
+        latestBlueDollarRate = blueDollarRates[blueDollarRateIndex];
+        blueDollarRateIndex += 1;
+      }
+      while (
+        currencyQuoteIndex < currencyQuotes.length &&
+        currencyQuotes[currencyQuoteIndex].date < nextMonthStart
+      ) {
+        const quote = currencyQuotes[currencyQuoteIndex];
+        latestCurrencyQuotes.set(quote.currencyId, quote);
+        currencyQuoteIndex += 1;
+      }
+
+      let totalArs = 0;
+      let totalUsd = 0;
+      const missingArsRates = new Set<string>();
+      const missingUsdRates = new Set<string>();
+
+      for (const account of accounts) {
+        const balance = balances.get(account.id) ?? 0;
+        if (balance === 0) continue;
+
+        const code = account.currency.code.toUpperCase();
+        if (code === 'ARS') {
+          totalArs += balance;
+          if (latestBlueDollarRate) {
+            totalUsd += balance / latestBlueDollarRate.usdArsBuy;
+          } else {
+            missingUsdRates.add('USD/ARS');
+          }
+        } else if (code === 'USD') {
+          totalUsd += balance;
+          if (latestBlueDollarRate) {
+            totalArs += balance * latestBlueDollarRate.usdArsBuy;
+          } else {
+            missingArsRates.add('USD/ARS');
+          }
+        } else {
+          const quote = latestCurrencyQuotes.get(account.currency.id);
+          if (quote) {
+            totalUsd += balance * quote.usdValue;
+            if (latestBlueDollarRate) {
+              totalArs +=
+                balance * quote.usdValue * latestBlueDollarRate.usdArsBuy;
+            } else {
+              missingArsRates.add('USD/ARS');
+            }
+          } else {
+            missingArsRates.add(code);
+            missingUsdRates.add(code);
+          }
+        }
+      }
+
+      points.push({
+        month: `${monthStart.getUTCFullYear()}-${String(
+          monthStart.getUTCMonth() + 1,
+        ).padStart(2, '0')}`,
+        ars: missingArsRates.size === 0 ? totalArs : null,
+        usd: missingUsdRates.size === 0 ? totalUsd : null,
+        missingRates: [
+          ...new Set([...missingArsRates, ...missingUsdRates]),
+        ].sort(),
+      });
+      monthStart = nextMonthStart;
+    }
+
+    return { points };
+  }
+
+  private getArgentinaMonthStart(date: Date) {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      year: 'numeric',
+      month: '2-digit',
+    }).formatToParts(date);
+    const year = Number(parts.find(({ type }) => type === 'year')?.value);
+    const month = Number(parts.find(({ type }) => type === 'month')?.value);
+    return new Date(Date.UTC(year, month - 1, 1, 3));
+  }
+
+  private getNextArgentinaMonthStart(monthStart: Date) {
+    return new Date(
+      Date.UTC(monthStart.getUTCFullYear(), monthStart.getUTCMonth() + 1, 1, 3),
+    );
+  }
+
   async add(dto: CreateFinancialAccountDto) {
     const accountHolderId = this.requiredId(dto?.accountHolderId);
     const financialAccountTypeId = this.requiredId(dto?.financialAccountTypeId);

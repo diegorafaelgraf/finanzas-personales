@@ -27,6 +27,11 @@ export class FinancialAccountController {
     return this.financialAccountService.getAllBalances();
   }
 
+  @Get('reports/monthly-balances')
+  getMonthlyBalances() {
+    return this.financialAccountService.getMonthlyBalances();
+  }
+
   @Get(':id/balance')
   getBalance(@Param('id') id: string) {
     return this.financialAccountService.getBalance(id);
