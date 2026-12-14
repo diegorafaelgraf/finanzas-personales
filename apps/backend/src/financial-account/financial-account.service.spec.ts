@@ -12,7 +12,9 @@ describe('FinancialAccountService', () => {
   const findFinancialAccounts = jest.fn();
   const aggregateMovements = jest.fn();
   const groupMovements = jest.fn();
+  const findMovements = jest.fn();
   const findLatestBlueDollarRate = jest.fn();
+  const findBlueDollarRates = jest.fn();
   const groupLatestCurrencyQuoteDates = jest.fn();
   const findCurrencyQuotes = jest.fn();
   const create = jest.fn();
@@ -26,7 +28,9 @@ describe('FinancialAccountService', () => {
     findFinancialAccounts.mockReset();
     aggregateMovements.mockReset();
     groupMovements.mockReset();
+    findMovements.mockReset();
     findLatestBlueDollarRate.mockReset();
+    findBlueDollarRates.mockReset();
     groupLatestCurrencyQuoteDates.mockReset();
     findCurrencyQuotes.mockReset();
     create.mockReset();
@@ -51,8 +55,12 @@ describe('FinancialAccountService', () => {
             movement: {
               aggregate: aggregateMovements,
               groupBy: groupMovements,
+              findMany: findMovements,
             },
-            blueDollarRate: { findFirst: findLatestBlueDollarRate },
+            blueDollarRate: {
+              findFirst: findLatestBlueDollarRate,
+              findMany: findBlueDollarRates,
+            },
             dollarCurrencyQuote: {
               groupBy: groupLatestCurrencyQuoteDates,
               findMany: findCurrencyQuotes,
@@ -63,6 +71,10 @@ describe('FinancialAccountService', () => {
     }).compile();
 
     service = module.get<FinancialAccountService>(FinancialAccountService);
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   it('returns the database movement sum in the account currency', async () => {
@@ -221,6 +233,82 @@ describe('FinancialAccountService', () => {
     await expect(service.getAllBalances()).rejects.toThrow(
       'No USD/ARS buy quote is available for the valuation date',
     );
+  });
+
+  it('returns completed monthly balances using the latest quotes available at each close', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-03-15T12:00:00.000Z'));
+    findFinancialAccounts.mockResolvedValue([
+      {
+        id: 'ars-account',
+        currency: { id: 'ars', code: 'ARS' },
+      },
+      {
+        id: 'usd-account',
+        currency: { id: 'usd', code: 'USD' },
+      },
+    ]);
+    findMovements.mockResolvedValue([
+      {
+        financialAccountId: 'ars-account',
+        date: new Date('2026-01-15T12:00:00.000Z'),
+        amount: 1000,
+      },
+      {
+        financialAccountId: 'usd-account',
+        date: new Date('2026-01-15T12:00:00.000Z'),
+        amount: 2,
+      },
+      {
+        financialAccountId: 'ars-account',
+        date: new Date('2026-02-15T12:00:00.000Z'),
+        amount: 500,
+      },
+      {
+        financialAccountId: 'ars-account',
+        date: new Date('2026-03-10T12:00:00.000Z'),
+        amount: 9999,
+      },
+    ]);
+    findBlueDollarRates.mockResolvedValue([
+      { date: new Date('2026-01-01T03:00:00.000Z'), usdArsBuy: 800 },
+      { date: new Date('2026-02-01T03:00:00.000Z'), usdArsBuy: 1000 },
+    ]);
+
+    await expect(service.getMonthlyBalances()).resolves.toEqual({
+      points: [
+        { month: '2026-01', ars: 2600, usd: 3.25, missingRates: [] },
+        { month: '2026-02', ars: 3500, usd: 3.5, missingRates: [] },
+      ],
+    });
+    expect(findMovements).toHaveBeenCalledWith({
+      where: { date: { lt: new Date('2026-03-01T03:00:00.000Z') } },
+      select: { financialAccountId: true, date: true, amount: true },
+      orderBy: { date: 'asc' },
+    });
+  });
+
+  it('marks monthly values unavailable when a held asset has no USD quote', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-02-15T12:00:00.000Z'));
+    findFinancialAccounts.mockResolvedValue([
+      { id: 'btc-account', currency: { id: 'btc', code: 'BTC' } },
+    ]);
+    findMovements.mockResolvedValue([
+      {
+        financialAccountId: 'btc-account',
+        date: new Date('2026-01-15T12:00:00.000Z'),
+        amount: 0.5,
+      },
+    ]);
+    findBlueDollarRates.mockResolvedValue([
+      { date: new Date('2026-01-01T03:00:00.000Z'), usdArsBuy: 800 },
+    ]);
+    findCurrencyQuotes.mockResolvedValue([]);
+
+    await expect(service.getMonthlyBalances()).resolves.toEqual({
+      points: [
+        { month: '2026-01', ars: null, usd: null, missingRates: ['BTC'] },
+      ],
+    });
   });
 
   it('creates an account after validating all related records', async () => {

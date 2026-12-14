@@ -17,6 +17,7 @@ type EntityKey =
 
 type PageKey =
   | "dashboard"
+  | "reports"
   | "administration"
   | "movements"
   | "account-movements"
@@ -253,6 +254,13 @@ type AllAccountBalances = {
   totals: { ars: number; usd: number };
 };
 
+type MonthlyBalancePoint = {
+  month: string;
+  ars: number | null;
+  usd: number | null;
+  missingRates: string[];
+};
+
 type BlueDollarRate = {
   date: string;
   usdArsBuy: number;
@@ -273,6 +281,15 @@ const dashboardDateFormat = new Intl.DateTimeFormat("es-AR", {
 const quoteDateFormat = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "medium",
   timeZone: "UTC",
+});
+const reportMonthFormat = new Intl.DateTimeFormat("es-AR", {
+  month: "short",
+  year: "numeric",
+  timeZone: "UTC",
+});
+const reportCompactAmountFormat = new Intl.NumberFormat("es-AR", {
+  notation: "compact",
+  maximumFractionDigits: 1,
 });
 
 type QuoteFreshnessState =
@@ -395,6 +412,343 @@ function getLocalDateInputValue() {
 
 function formatOriginBalance(account: FinancialAccountBalance) {
   return `${originBalanceFormat.format(account.balance)} ${account.currency.code}`;
+}
+
+function reportMonthDate(month: string) {
+  return new Date(`${month}-01T00:00:00.000Z`);
+}
+
+function formatReportAmount(amount: number | null, currency: "ars" | "usd") {
+  if (amount === null) return "—";
+  const prefix = currency === "ars" ? "$" : "U$S";
+  return `${prefix} ${formatDashboardAmount(amount)}`;
+}
+
+function MonthlyVariationCell({
+  current,
+  previous,
+  currency,
+}: {
+  current: number | null;
+  previous: number | null;
+  currency: "ars" | "usd";
+}) {
+  if (current === null || previous === null) {
+    return (
+      <span className="report-variation report-variation-unavailable">—</span>
+    );
+  }
+
+  const difference = current - previous;
+  const percentage =
+    previous === 0 ? null : (difference / Math.abs(previous)) * 100;
+  const direction =
+    difference > 0 ? "positive" : difference < 0 ? "negative" : "neutral";
+  const sign = difference > 0 ? "+" : difference < 0 ? "−" : "";
+  const formattedPercentage =
+    percentage === null
+      ? "—"
+      : `${sign}${dashboardNumberFormat.format(Math.abs(percentage))}%`;
+
+  return (
+    <span className={`report-variation report-variation-${direction}`}>
+      <strong>
+        {sign}
+        {formatReportAmount(Math.abs(difference), currency)}
+      </strong>
+      <small>{formattedPercentage}</small>
+    </span>
+  );
+}
+
+function MonthlyBalanceChart({
+  points,
+  currency,
+}: {
+  points: MonthlyBalancePoint[];
+  currency: "ars" | "usd";
+}) {
+  const width = 760;
+  const height = 280;
+  const padding = { top: 24, right: 24, bottom: 56, left: 76 };
+  const chartWidth = width - padding.left - padding.right;
+  const chartHeight = height - padding.top - padding.bottom;
+  const values = points
+    .map((point) => point[currency])
+    .filter((value): value is number => value !== null);
+  const maxValue = Math.max(...values, 1);
+  const pointsSpan = Math.min(chartWidth, (points.length - 1) * 70);
+  const xForPoint = (index: number) =>
+    padding.left +
+    (points.length === 1 ? 0 : (index / (points.length - 1)) * pointsSpan);
+  const linePath = points
+    .map((point, index) => {
+      const value = point[currency];
+      if (value === null) return "";
+      const x = xForPoint(index);
+      const y = padding.top + (1 - value / maxValue) * chartHeight;
+      const previousHasValue =
+        index > 0 && points[index - 1][currency] !== null;
+      return `${previousHasValue ? "L" : "M"} ${x} ${y}`;
+    })
+    .filter(Boolean)
+    .join(" ");
+  const labelInterval = Math.max(1, Math.ceil(points.length / 6));
+
+  return (
+    <article className="report-chart-card panel">
+      <div className="panel-heading">
+        <div>
+          <div className="panel-kicker">EVOLUCIÓN MENSUAL</div>
+          <h2>{currency === "ars" ? "En pesos" : "En dólares"}</h2>
+        </div>
+      </div>
+      {values.length === 0 ? (
+        <p className="report-chart-empty">
+          No hay valores disponibles por falta de cotizaciones para estos
+          cierres.
+        </p>
+      ) : (
+        <div className="report-chart-scroll">
+          <svg
+            aria-label={`Evolución mensual de saldos en ${currency === "ars" ? "pesos" : "dólares"}`}
+            className="report-chart"
+            role="img"
+            viewBox={`0 0 ${width} ${height}`}
+          >
+            {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+              const y = padding.top + (1 - fraction) * chartHeight;
+              const amount = maxValue * fraction;
+              return (
+                <g key={fraction}>
+                  <line
+                    className="report-chart-gridline"
+                    x1={padding.left}
+                    x2={width - padding.right}
+                    y1={y}
+                    y2={y}
+                  />
+                  <text
+                    className="report-chart-axis-label"
+                    textAnchor="end"
+                    x={padding.left - 10}
+                    y={y + 4}
+                  >
+                    {currency === "ars" ? "$" : "U$S"}{" "}
+                    {reportCompactAmountFormat.format(amount)}
+                  </text>
+                </g>
+              );
+            })}
+            <path className="report-chart-line" d={linePath} />
+            {points.map((point, index) => {
+              const value = point[currency];
+              if (value === null) return null;
+              const x = xForPoint(index);
+              const y = padding.top + (1 - value / maxValue) * chartHeight;
+              const monthLabel = reportMonthFormat.format(
+                reportMonthDate(point.month),
+              );
+              return (
+                <g key={point.month}>
+                  <circle className="report-chart-point" cx={x} cy={y} r={4}>
+                    <title>
+                      {monthLabel}: {formatReportAmount(value, currency)}
+                    </title>
+                  </circle>
+                  {(index % labelInterval === 0 ||
+                    index === points.length - 1) && (
+                    <text
+                      className="report-chart-axis-label"
+                      textAnchor="middle"
+                      x={x}
+                      y={height - 20}
+                    >
+                      {monthLabel}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      )}
+    </article>
+  );
+}
+
+function MonthlyBalancesReport() {
+  const [points, setPoints] = useState<MonthlyBalancePoint[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [retryKey, setRetryKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadReport() {
+      setIsLoading(true);
+      try {
+        const result = await request<{ points: MonthlyBalancePoint[] }>(
+          "financial-account/reports/monthly-balances",
+        );
+        if (!cancelled) {
+          setPoints(result.points);
+          setError(null);
+        }
+      } catch (loadError) {
+        if (!cancelled) {
+          setError(
+            loadError instanceof Error
+              ? loadError.message
+              : "No se pudo cargar la evolución mensual de saldos.",
+          );
+        }
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
+    }
+
+    void loadReport();
+    return () => {
+      cancelled = true;
+    };
+  }, [retryKey]);
+
+  return (
+    <>
+      <section className="page-heading report-heading">
+        <div>
+          <div className="eyebrow">REPORTES</div>
+          <h1>Evolución Mensual de Saldos</h1>
+          <p>Consulta el valor de tus cuentas al cierre de cada mes.</p>
+        </div>
+        <span className="record-count">CIERRES MENSUALES</span>
+      </section>
+
+      <div className="dashboard-rate-note report-note">
+        <span className="note-icon" aria-hidden="true">
+          i
+        </span>
+        <span>
+          Se incluyen meses completos hasta el mes anterior. Los saldos se
+          calculan con los movimientos registrados hasta el último día de cada
+          mes y se convierten usando las últimas cotizaciones disponibles a esa
+          fecha. Si falta una cotización, el valor correspondiente se muestra
+          como no disponible.
+        </span>
+      </div>
+
+      {error && (
+        <div className="alert alert-error dashboard-error" role="alert">
+          <span className="alert-icon">!</span>
+          <span>{error}</span>
+          <button
+            className="dashboard-retry"
+            onClick={() => setRetryKey((key) => key + 1)}
+            type="button"
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {isLoading ? (
+        <div className="report-state panel" role="status">
+          <span className="spinner" />
+          Calculando cierres mensuales...
+        </div>
+      ) : points.length === 0 && !error ? (
+        <div className="report-state panel">
+          Todavía no hay movimientos de meses cerrados para mostrar.
+        </div>
+      ) : (
+        <>
+          <section
+            className="report-chart-grid"
+            aria-label="Gráficos de saldos"
+          >
+            <MonthlyBalanceChart currency="ars" points={points} />
+            <MonthlyBalanceChart currency="usd" points={points} />
+          </section>
+
+          <section className="report-table-panel panel">
+            <div className="panel-heading">
+              <div>
+                <div className="panel-kicker">DETALLE</div>
+                <h2>Cierres por mes</h2>
+                <p>Saldos totales y variación respecto del mes anterior.</p>
+              </div>
+              <span className="record-count">{points.length} meses</span>
+            </div>
+            <div className="table-scroll">
+              <table className="report-table">
+                <thead>
+                  <tr>
+                    <th>Mes de cierre</th>
+                    <th>Saldo en pesos</th>
+                    <th>Variación pesos</th>
+                    <th>Saldo en dólares</th>
+                    <th>Variación dólares</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {points.map((point, index) => {
+                    const previousPoint = points[index - 1];
+                    const missingRates =
+                      point.missingRates.length > 0
+                        ? `Falta cotización: ${point.missingRates.join(", ")}`
+                        : undefined;
+                    return (
+                      <tr key={point.month}>
+                        <td>
+                          {reportMonthFormat.format(
+                            reportMonthDate(point.month),
+                          )}
+                        </td>
+                        <td
+                          className="report-table-amount"
+                          title={missingRates}
+                        >
+                          {formatReportAmount(point.ars, "ars")}
+                          {point.ars === null && missingRates && (
+                            <small>{missingRates}</small>
+                          )}
+                        </td>
+                        <td className="report-table-variation">
+                          <MonthlyVariationCell
+                            current={point.ars}
+                            currency="ars"
+                            previous={previousPoint?.ars ?? null}
+                          />
+                        </td>
+                        <td
+                          className="report-table-amount"
+                          title={missingRates}
+                        >
+                          {formatReportAmount(point.usd, "usd")}
+                          {point.usd === null && missingRates && (
+                            <small>{missingRates}</small>
+                          )}
+                        </td>
+                        <td className="report-table-variation">
+                          <MonthlyVariationCell
+                            current={point.usd}
+                            currency="usd"
+                            previous={previousPoint?.usd ?? null}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
+      )}
+    </>
+  );
 }
 
 function Dashboard({
@@ -2846,6 +3200,7 @@ function AccountMovementsPage() {
 
 function App() {
   const [activePage, setActivePage] = useState<PageKey>("dashboard");
+  const [isReportsExpanded, setIsReportsExpanded] = useState(true);
   const [isAdministrationExpanded, setIsAdministrationExpanded] =
     useState(true);
   const [activeEntity, setActiveEntity] = useState<EntityKey>("account-holder");
@@ -2963,6 +3318,12 @@ function App() {
 
   function selectDashboard() {
     setActivePage("dashboard");
+    setError(null);
+    setNotice(null);
+  }
+
+  function selectMonthlyBalancesReport() {
+    setActivePage("reports");
     setError(null);
     setNotice(null);
   }
@@ -3226,6 +3587,42 @@ function App() {
             )}
           </button>
           <button
+            aria-controls="reports-menu"
+            aria-expanded={isReportsExpanded}
+            className={`nav-heading${activePage === "reports" ? " nav-heading-active" : ""}`}
+            onClick={() => setIsReportsExpanded((expanded) => !expanded)}
+            type="button"
+          >
+            <span className="nav-heading-icon" aria-hidden="true">
+              RP
+            </span>
+            <span>Reportes</span>
+            <span
+              className={`nav-heading-chevron${isReportsExpanded ? " expanded" : ""}`}
+              aria-hidden="true"
+            >
+              ⌄
+            </span>
+          </button>
+          {isReportsExpanded && (
+            <div className="reports-submenu" id="reports-menu">
+              <button
+                aria-current={activePage === "reports" ? "page" : undefined}
+                className={`nav-item${activePage === "reports" ? " active" : ""}`}
+                onClick={selectMonthlyBalancesReport}
+                type="button"
+              >
+                <span className="nav-item-icon" aria-hidden="true">
+                  EV
+                </span>
+                <span>Evolución Mensual de Saldos</span>
+                {activePage === "reports" && (
+                  <span className="nav-active-mark" />
+                )}
+              </button>
+            </div>
+          )}
+          <button
             aria-controls="administration-menu"
             aria-expanded={isAdministrationExpanded}
             className={`nav-heading${activePage === "administration" || activePage === "blue-dollar-rate" || activePage === "dollar-currency-quotes" ? " nav-heading-active" : ""}`}
@@ -3310,15 +3707,17 @@ function App() {
             <strong>
               {activePage === "dashboard"
                 ? "Inicio"
-                : activePage === "movements"
-                  ? "Movimientos"
-                  : activePage === "account-movements"
-                    ? "Movimientos por cuenta"
-                    : activePage === "blue-dollar-rate"
-                      ? "Cotización dólar blue"
-                      : activePage === "dollar-currency-quotes"
-                        ? "Cotización USD de activos"
-                        : "Administración"}
+                : activePage === "reports"
+                  ? "Evolución Mensual de Saldos"
+                  : activePage === "movements"
+                    ? "Movimientos"
+                    : activePage === "account-movements"
+                      ? "Movimientos por cuenta"
+                      : activePage === "blue-dollar-rate"
+                        ? "Cotización dólar blue"
+                        : activePage === "dollar-currency-quotes"
+                          ? "Cotización USD de activos"
+                          : "Administración"}
             </strong>
           </div>
         </header>
@@ -3326,6 +3725,8 @@ function App() {
         <div className="page-content">
           {activePage === "dashboard" ? (
             <Dashboard onAddBlueDollarRate={selectBlueDollarRate} />
+          ) : activePage === "reports" ? (
+            <MonthlyBalancesReport />
           ) : activePage === "movements" ? (
             <MovementPage />
           ) : activePage === "account-movements" ? (
