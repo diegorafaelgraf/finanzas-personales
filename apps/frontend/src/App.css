@@ -200,8 +200,33 @@ select:focus-visible {
 
 .admin-nav {
   display: flex;
+  min-height: 0;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
+  overflow-y: auto;
+  scrollbar-color: rgb(144 188 165 / 35%) transparent;
+  scrollbar-width: thin;
+}
+
+.admin-nav::-webkit-scrollbar {
+  width: 7px;
+}
+
+.admin-nav::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-nav::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: rgb(144 188 165 / 35%);
+  background-clip: padding-box;
+}
+
+.admin-nav::-webkit-scrollbar-thumb:hover {
+  background: rgb(144 188 165 / 60%);
+  background-clip: padding-box;
 }
 
 .nav-heading {
@@ -2164,11 +2189,19 @@ tbody tr:hover:not(:has(.table-state)) {
   }
 
   .admin-nav {
+    min-height: auto;
+    flex: 0 0 auto;
     flex-direction: row;
     gap: 4px;
     overflow-x: auto;
+    overflow-y: hidden;
     margin-top: 13px;
     padding-bottom: 2px;
+    scrollbar-width: none;
+  }
+
+  .admin-nav::-webkit-scrollbar {
+    display: none;
   }
 
   .nav-item {
