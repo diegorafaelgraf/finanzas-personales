@@ -4,6 +4,7 @@ import {
   useState,
   type FormEvent,
   type ReactNode,
+  type WheelEvent as ReactWheelEvent,
 } from "react";
 import "./App.css";
 
@@ -763,6 +764,17 @@ function MonthlyBalancesReport() {
       )}
     </>
   );
+}
+
+function blurNumberInputOnWheel(event: ReactWheelEvent<HTMLDivElement>) {
+  const target = event.target;
+  if (
+    target instanceof HTMLInputElement &&
+    target.type === "number" &&
+    target === document.activeElement
+  ) {
+    target.blur();
+  }
 }
 
 function Dashboard({
@@ -3719,7 +3731,7 @@ function App() {
   }
 
   return (
-    <div className="app-shell">
+    <div className="app-shell" onWheelCapture={blurNumberInputOnWheel}>
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark" aria-hidden="true">
