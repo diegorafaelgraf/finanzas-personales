@@ -1,0 +1,90 @@
+.balanceGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 19px;
+}
+
+.balanceCard {
+  min-width: 0;
+  padding: 21px 23px 18px;
+  border: 1px solid #e8eee9;
+  border-radius: 10px;
+  background: #fff;
+  box-shadow: var(--panel-shadow);
+}
+
+.balanceCardArs {
+  background:
+    radial-gradient(ellipse at 100% 0%,
+      rgb(111 184 133 / 13%),
+      transparent 50%),
+    #fff;
+}
+
+.balanceCardUsd {
+  background:
+    radial-gradient(ellipse at 100% 0%,
+      rgb(100 151 190 / 13%),
+      transparent 50%),
+    #fff;
+}
+
+.balanceCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.balanceCardLabel {
+  color: #6f7e76;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.balanceCardIcon {
+  display: grid;
+  min-width: 34px;
+  height: 34px;
+  place-items: center;
+  padding: 0 7px;
+  border: 1px solid #dceee1;
+  border-radius: 9px;
+  color: #347b53;
+  background: #eff8f1;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.balanceCardUsd .balanceCardIcon {
+  border-color: #dce7ef;
+  color: #46718e;
+  background: #f0f6fa;
+  font-size: 9px;
+}
+
+.balanceCardValue {
+  display: block;
+  overflow: hidden;
+  margin: 14px 0 7px;
+  color: #202c28;
+  font-size: clamp(20px, 2.4vw, 27px);
+  font-weight: 720;
+  letter-spacing: -0.8px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.balanceCardCaption {
+  color: #89948e;
+  font-size: 9px;
+}
+
+.balanceCard {
+  padding: 17px 18px 15px;
+}
+
+.balanceCardValue {
+  margin-top: 11px;
+  font-size: 22px;
+}

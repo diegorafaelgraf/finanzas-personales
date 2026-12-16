@@ -1,0 +1,189 @@
+.caveatNote {
+  margin: -5px 0 12px;
+  font-size: 9px;
+}
+
+.blueRate {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 18px;
+  padding: 10px 13px;
+  border: 1px solid #e6ece8;
+  border-radius: 7px;
+  background: #fff;
+}
+
+.blueRate > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 7px 12px;
+}
+
+.blueRate strong {
+  color: #46534d;
+  font-size: 10px;
+}
+
+.blueRate > div > span {
+  color: #74817a;
+  font-size: 10px;
+}
+
+.blueRateError {
+  max-width: 62%;
+  color: #a74437;
+  font-size: 9px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.blueRateActions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 9px;
+}
+
+.rateAction {
+  min-height: 28px;
+  padding: 0 9px;
+  border: 1px solid #dce8df;
+  border-radius: 5px;
+  color: #32734c;
+  background: #f5faf6;
+  font-size: 9px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.rateAction:hover {
+  border-color: #b8d5c1;
+  background: #edf7f0;
+}
+
+.tableState {
+  height: 140px;
+  color: #88948e;
+  text-align: center;
+}
+
+.accountsPanel {
+  overflow: hidden;
+}
+
+.accountsTable {
+  min-width: 790px;
+}
+
+.accountsTable th,
+.accountsTable td {
+  padding-right: 16px;
+  padding-left: 16px;
+}
+
+.accountsTable th:nth-child(n + 3),
+.accountsTable td:nth-child(n + 3) {
+  text-align: right;
+}
+
+.accountIdentity {
+  display: flex;
+  min-width: 160px;
+  align-items: center;
+  gap: 10px;
+}
+
+.accountIcon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: 0 0 auto;
+  place-items: center;
+  border: 1px solid #e1ebe4;
+  border-radius: 9px;
+  color: #347b53;
+  background: #f1f8f3;
+  font-size: 9px;
+  font-weight: 750;
+}
+
+.accountIdentity > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.accountIdentity strong {
+  color: #394640;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+.accountIdentity small {
+  color: #8a9590;
+  font-size: 9px;
+}
+
+.currencyName {
+  margin-left: 7px;
+  color: #77837d;
+  font-size: 9px;
+}
+
+.amount {
+  color: #48554e;
+  font-variant-numeric: tabular-nums;
+}
+
+.amount strong {
+  color: #34413b;
+  font-weight: 650;
+}
+
+.accountsTable tfoot td {
+  height: 46px;
+  border-top: 1px solid #e8eeea;
+  border-bottom: 0;
+  color: #536159;
+  background: #f8faf9;
+  font-size: 10px;
+  font-weight: 650;
+}
+
+@media (max-width: 1120px) {
+  .heading {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 12px;
+    margin-bottom: 15px;
+  }
+
+  .heading h1 {
+    font-size: 24px;
+  }
+
+  .heading p {
+    max-width: 260px;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+
+  .blueRate {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .blueRateActions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+
+  .blueRateError {
+    max-width: 100%;
+    text-align: left;
+  }  
+}
